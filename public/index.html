@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sắt Tê Cao Nguyên</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="bg-highland">
+  <!-- Full-bleed highland backdrop + atmospheric scrim -->
+  <div class="scene-backdrop" aria-hidden="true">
+    <div class="scene-mist"></div>
+    <div class="scene-vignette"></div>
+  </div>
+
+  <!-- Global floating top-right utility bar -->
+  <div class="top-utility">
+    <button id="btnToggleBg" class="util-btn" title="Đổi ảnh nền">
+      <span class="util-icon">🖼️</span>
+      <span class="util-label" id="bgLabel">Tranh</span>
+    </button>
+    <button id="btnToggleSound" class="util-btn" title="Bật/tắt âm thanh">
+      <span class="util-icon" id="soundIcon">🔊</span>
+    </button>
+    <button id="btnOpenRules" class="util-btn" title="Luật chơi Sắt Tê">
+      <span class="util-icon">?</span>
+      <span class="util-label">Luật</span>
+    </button>
+  </div>
+
+  <!-- ==================== VIEW 1: LOBBY ==================== -->
+  <main id="viewLobby" class="view active">
+    <div class="lobby-shell">
+      <header class="brand-header">
+        <div class="brand-crest">
+          <span class="crest-suit red">♥</span>
+          <span class="crest-diamond">◆</span>
+          <span class="crest-suit">♠</span>
+        </div>
+        <h1 class="brand-title">Sắt Tê Cao Nguyên</h1>
+        <p class="brand-subtitle">Ván bài trí tuệ giữa bản đá mây ngàn</p>
+      </header>
+
+      <section class="lobby-card wood-panel">
+        <!-- Player profile row -->
+        <div class="profile-row">
+          <div class="avatar-picker-wrap">
+            <button id="avatarSelectedBtn" class="avatar-current" type="button" title="Đổi biểu tượng">⛰️</button>
+            <div id="avatarDropdown" class="avatar-popover hidden"></div>
+          </div>
+          <div class="name-input-wrap">
+            <label for="playerNameInput">Tên người chơi</label>
+            <input id="playerNameInput" type="text" maxlength="18" placeholder="Nhập tên của bạn..." autocomplete="off" />
+          </div>
+        </div>
+
+        <!-- Mode tabs -->
+        <div class="mode-tabs" role="tablist">
+          <button id="tabSolo" class="mode-tab active" role="tab" aria-selected="true">
+            <span>🤖</span> Chơi Với Máy
+          </button>
+          <button id="tabMulti" class="mode-tab" role="tab" aria-selected="false">
+            <span>🏮</span> Chơi Với Bạn Bè
+          </button>
+        </div>
+
+        <!-- Tab panel: SOLO -->
+        <div id="panelSolo" class="tab-panel active">
+          <div class="option-grid">
+            <div class="option-group">
+              <span class="opt-label">Số người chơi</span>
+              <div class="pill-group" id="soloCountGroup">
+                <button data-val="2" class="pill">2</button>
+                <button data-val="3" class="pill">3</button>
+                <button data-val="4" class="pill active">4</button>
+                <button data-val="5" class="pill">5</button>
+                <button data-val="6" class="pill">6</button>
+              </div>
+            </div>
+
+            <div class="option-group">
+              <span class="opt-label">Độ khó máy</span>
+              <div class="pill-group" id="soloLevelGroup">
+                <button data-val="easy" class="pill">Dễ</button>
+                <button data-val="medium" class="pill active">Vừa</button>
+                <button data-val="hard" class="pill">Cao Thủ</button>
+              </div>
+            </div>
+
+            <div class="option-group full-span">
+              <span class="opt-label">Mức cược (Xu)</span>
+              <div class="pill-group" id="soloBetGroup">
+                <button data-val="100" class="pill active">100</button>
+                <button data-val="500" class="pill">500</button>
+                <button data-val="1000" class="pill">1.000</button>
+                <button data-val="5000" class="pill">5.000</button>
+              </div>
+            </div>
+          </div>
+
+          <button id="btnStartSolo" class="btn-primary cta-main">
+            <span>🎴</span> Vào Bàn Chơi Ngay
+          </button>
+        </div>
+
+        <!-- Tab panel: MULTIPLAYER -->
+        <div id="panelMulti" class="tab-panel">
+          <div class="multi-actions">
+            <div class="multi-box">
+              <h3>Tạo bàn mới</h3>
+              <div class="option-inline">
+                <label>Tối đa</label>
+                <select id="multiMaxPlayers">
+                  <option value="2">2 người</option>
+                  <option value="3">3 người</option>
+                  <option value="4" selected>4 người</option>
+                  <option value="5">5 người</option>
+                  <option value="6">6 người</option>
+                </select>
+                <label>Cược</label>
+                <select id="multiBet">
+                  <option value="100" selected>100 Xu</option>
+                  <option value="500">500 Xu</option>
+                  <option value="1000">1.000 Xu</option>
+                  <option value="5000">5.000 Xu</option>
+                </select>
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="multiPublic" checked />
+                <span>Hiển thị ở danh sách bàn đang mở</span>
+              </label>
+              <button id="btnCreateRoom" class="btn-primary">Tạo Bàn Mới</button>
+            </div>
+
+            <div class="multi-box">
+              <h3>Vào bằng mã bàn</h3>
+              <div class="join-code-row">
+                <input id="joinCodeInput" type="text" maxlength="6" placeholder="VD: SB84K" autocomplete="off" />
+                <button id="btnJoinCode" class="btn-secondary">Vào Bàn</button>
+              </div>
+              <p class="hint-text">Hoặc mở trực tiếp link mời từ bạn bè.</p>
+            </div>
+          </div>
+
+          <div class="open-rooms-wrap">
+            <div class="open-rooms-header">
+              <span>Bàn đang mở</span>
+              <span id="openRoomsCount" class="count-badge">0</span>
+            </div>
+            <div id="openRoomsList" class="open-rooms-list">
+              <div class="empty-rooms">Chưa có bàn công khai nào đang chờ. Hãy tạo bàn đầu tiên!</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="lobbyError" class="inline-error hidden"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ==================== VIEW 2: WAITING ROOM ==================== -->
+  <section id="viewWaiting" class="view">
+    <div class="waiting-shell wood-panel">
+      <div class="waiting-header">
+        <div>
+          <span class="badge-tag">Phòng Chờ</span>
+          <h2 class="waiting-title">Mã bàn: <strong id="waitRoomCode" class="room-code-text">-----</strong></h2>
+          <p class="waiting-sub" id="waitRoomMeta">Cược 100 Xu · Tối đa 4 người</p>
+        </div>
+        <div class="wait-copy-group">
+          <button id="btnCopyCode" class="btn-ghost-sm">Sao chép mã</button>
+          <button id="btnCopyLink" class="btn-gold-sm">Sao chép link mời</button>
+        </div>
+      </div>
+
+      <div id="waitSeatsGrid" class="wait-seats-grid"></div>
+
+      <div id="waitHostControls" class="wait-controls hidden">
+        <div class="wait-setting-inline">
+          <label>Cược:</label>
+          <select id="waitBetSelect">
+            <option value="100">100 Xu</option>
+            <option value="500">500 Xu</option>
+            <option value="1000">1.000 Xu</option>
+            <option value="5000">5.000 Xu</option>
+          </select>
+          <label>Máy:</label>
+          <select id="waitBotLevelSelect">
+            <option value="easy">Dễ</option>
+            <option value="medium" selected>Vừa</option>
+            <option value="hard">Cao Thủ</option>
+          </select>
+        </div>
+        <div class="wait-buttons">
+          <button id="btnAddBot" class="btn-secondary">+ Thêm Máy</button>
+          <button id="btnStartGame" class="btn-primary">Bắt Đầu Ván</button>
+        </div>
+      </div>
+      <div id="waitGuestHint" class="wait-guest-hint hidden">
+        Đang chờ chủ bàn bắt đầu ván mới...
+      </div>
+
+      <div class="wait-footer">
+        <button id="btnLeaveWaiting" class="btn-ghost-sm danger">Rời bàn</button>
+        <div class="wait-quick-chat">
+          <input id="waitChatInput" type="text" maxlength="120" placeholder="Nhắn nhanh trong phòng..." />
+          <button id="btnWaitChatSend" class="btn-secondary-sm">Gửi</button>
+        </div>
+      </div>
+      <div id="waitChatLog" class="wait-chat-log"></div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW 3: GAME TABLE ==================== -->
+  <section id="viewGame" class="view">
+    <!-- Top HUD bar -->
+    <header class="game-hud">
+      <div class="hud-left">
+        <button id="btnLeaveGame" class="hud-btn" title="Rời bàn">← Sảnh</button>
+        <div class="hud-room-pill">
+          <span id="hudModeBadge">Bàn</span>
+          <strong id="hudRoomCode">-----</strong>
+          <button id="btnHudCopy" class="hud-mini-copy" title="Sao chép link mời">⧉</button>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="round-pill" id="hudRoundPill">Vòng 1/6</div>
+        <div class="phase-pill" id="hudPhasePill">Lấy Tồn</div>
+        <div class="bet-pill" id="hudBetPill">100 Xu</div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btnToggleChat" class="hud-btn" title="Chat & biểu cảm">
+          💬 <span id="chatUnreadDot" class="unread-dot hidden"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main game table arena -->
+    <div class="table-stage" id="tableStage">
+      <div class="felt-table">
+        <div class="brocade-rim"></div>
+        <div class="table-emblem">
+          <span class="emblem-title">Sắt Tê</span>
+          <span class="emblem-sub">Cao Nguyên</span>
+        </div>
+
+        <!-- Center info: lead suit + active cards on table -->
+        <div class="center-zone">
+          <div id="centerSuitBanner" class="suit-banner hidden">
+            <span id="centerSuitLabel">Chất dẫn</span>
+            <strong id="centerTargetCard"></strong>
+          </div>
+          <div id="tableCardsArea" class="table-cards-area"></div>
+          <div id="centerBannerToast" class="center-toast hidden"></div>
+        </div>
+
+        <!-- Opponent & self seats injected dynamically -->
+        <div id="seatsContainer" class="seats-container"></div>
+      </div>
+    </div>
+
+    <!-- Bottom player control dock -->
+    <div class="player-dock" id="playerDock">
+      <div class="action-status-bar">
+        <span id="turnPromptText" class="turn-prompt">Đang chia bài...</span>
+        <div id="actionButtons" class="action-buttons hidden">
+          <button id="btnPlayCard" class="btn-action play" disabled>Đánh Bài</button>
+          <button id="btnFoldCard" class="btn-action fold" disabled>Úp Bài</button>
+        </div>
+      </div>
+      <div id="myHandContainer" class="my-hand-container"></div>
+    </div>
+
+    <!-- Floating chat & quick emote drawer -->
+    <aside id="chatDrawer" class="chat-drawer hidden">
+      <div class="chat-drawer-head">
+        <span>Trò chuyện &amp; Biểu cảm</span>
+        <button id="btnCloseChat" class="icon-close">✕</button>
+      </div>
+      <div class="quick-emotes" id="quickEmotes">
+        <button data-msg="Cướp chưng nè! 🔥">Cướp chưng!</button>
+        <button data-msg="Úp Át đau quá! 😭">Úp Át đau!</button>
+        <button data-msg="May quá giữ Tồn! ⭐">Giữ Tồn!</button>
+        <button data-msg="Tới tùng luôn! 🥁">Tới tùng!</button>
+        <button data-msg="Mời chén rượu ngô! 🍶">Rượu ngô!</button>
+        <button data-msg="Đánh nhanh bạn ơi! ⏳">Nhanh ơi!</button>
+      </div>
+      <div id="gameChatLog" class="game-chat-log"></div>
+      <form id="gameChatForm" class="game-chat-form">
+        <input id="gameChatInput" type="text" maxlength="120" placeholder="Nhập tin nhắn..." autocomplete="off" />
+        <button type="submit">Gửi</button>
+      </form>
+    </aside>
+
+    <!-- Action history toggle (compact bottom-left log on desktop) -->
+    <div id="miniLogBox" class="mini-log-box"></div>
+  </section>
+
+  <!-- ==================== ROUND RESULT MODAL ==================== -->
+  <div id="resultModal" class="modal-overlay hidden">
+    <div class="modal-card result-card wood-panel">
+      <div class="result-confetti" aria-hidden="true"></div>
+      <div class="result-badge" id="resultTypeBadge">KẾT QUẢ</div>
+      <h2 class="result-title" id="resultTitle">GIỮ CHƯNG THẮNG!</h2>
+      <p class="result-subtitle" id="resultSubtitle"></p>
+
+      <div id="resultPlayersList" class="result-players-list"></div>
+
+      <div class="result-actions">
+        <button id="btnResultLeave" class="btn-ghost-sm">Về Sảnh</button>
+        <button id="btnResultNext" class="btn-primary">Ván Mới</button>
+      </div>
+      <p id="resultWaitHost" class="result-wait-host hidden">Đang chờ chủ bàn bắt đầu ván mới...</p>
+    </div>
+  </div>
+
+  <!-- ==================== RULES MODAL ==================== -->
+  <div id="rulesModal" class="modal-overlay hidden">
+    <div class="modal-card rules-card wood-panel">
+      <div class="modal-header">
+        <h2>Luật Chơi Sắt Tê (Catte) 6 Lá</h2>
+        <button id="btnCloseRules" class="icon-close">✕</button>
+      </div>
+      <div class="rules-body">
+        <div class="rule-block">
+          <h3>1. Thứ tự mạnh yếu</h3>
+          <p>Số: <strong>2 &lt; 3 &lt; 4 &lt; 5 &lt; 6 &lt; 7 &lt; 8 &lt; 9 &lt; 10 &lt; J &lt; Q &lt; K &lt; A</strong>.</p>
+          <p>Chất (so khi Tới Trắng bằng hạng): <strong>♠ Bích &lt; ♣ Chuồn &lt; ♦ Rô &lt; ♥ Cơ</strong>.</p>
+          <p>Trong ván, chỉ bắt được lá bài <strong>cùng chất và lớn hơn</strong> lá cao nhất đang trên bàn.</p>
+        </div>
+        <div class="rule-block">
+          <h3>2. Tới Trắng (thưởng ×12 cược)</h3>
+          <ul>
+            <li><strong>Tứ quý</strong> (4 lá cùng số) — ưu tiên cao nhất.</li>
+            <li><strong>6 lá cùng chất</strong> (đồng hoa).</li>
+            <li><strong>6 lá nhỏ hơn 6</strong> (toàn 2, 3, 4, 5).</li>
+          </ul>
+        </div>
+        <div class="rule-block">
+          <h3>3. Bốn vòng đầu &amp; Luật Tùng</h3>
+          <ul>
+            <li>Người đi đầu đánh ngửa 1 lá. Người sau chọn <strong>đánh đè</strong> (cùng chất, lớn hơn) hoặc <strong>úp (thiệp)</strong> 1 lá bất kỳ.</li>
+            <li>Người có lá cao nhất vòng giành <strong>Tồn</strong> và đi đầu vòng sau.</li>
+            <li>Sau vòng 4, ai không có Tồn nào sẽ <strong>Gục Tùng</strong> (bị loại).</li>
+            <li>Chỉ còn 1 người duy nhất giữ Tồn → <strong>Thắng Tùng</strong> (×8 cược, ai kẹt Át phạt thêm ×2/Át).</li>
+          </ul>
+        </div>
+        <div class="rule-block">
+          <h3>4. Vòng 5 (Chưng) &amp; Vòng 6 (Xổ / Cướp Chưng)</h3>
+          <ul>
+            <li><strong>Vòng 5 (Chưng):</strong> Người thắng vòng 4 chưng 1 lá ngửa; những người còn sống úp kín 1 lá và giữ lá cuối.</li>
+            <li><strong>Vòng 6 (Xổ):</strong> Tất cả lật lá cuối. Ai có lá <strong>cùng chất và lớn hơn</strong> lá Chưng sẽ <strong>Cướp Chưng</strong> và thắng cả ván! Nếu không, người Chưng <strong>Giữ Chưng</strong> thắng (người thua còn sống ×1, gục tùng ×2).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="globalToast" class="global-toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/sound.js"></script>
+  <script src="/js/cards.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
