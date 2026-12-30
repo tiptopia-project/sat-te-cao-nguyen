@@ -26,6 +26,14 @@ const io = new Server(server, {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
+app.get('/api/decks', async (_req, res) => {
+  try {
+    res.json(await require('./src/decks').getDecks());
+  } catch (err) {
+    res.status(500).json({ error: 'Không tải được bộ bài' });
+  }
+});
+
 app.get('/health', (_req, res) => {
   res.json({ ok: true, rooms: rooms.size, uptime: Math.round(process.uptime()) });
 });
@@ -233,7 +241,7 @@ function startNewHand(room) {
   return { ok: true };
 }
 
-function scheduleNextTurn(room) {
+function scheduleNextTurn(room, introMs = 0) { // introMs: chờ hiệu ứng phía người chơi
   if (!room.game || room.game.phase === 'ended' || room.game.phase === 'showdown') return;
   clearTimeout(room.turnTimer);
   clearTimeout(room.botTimer);
@@ -246,10 +254,12 @@ function scheduleNextTurn(room) {
 
   room.game.currentPlayerIndex = seatIdx;
   const turnSeconds = room.mode === 'solo' ? 45 : 25;
-  room.game.turnDeadline = Date.now() + turnSeconds * 1000;
+  room.game.turnDeadline = Date.now() + turnSeconds * 1000 + introMs;
 
   if (active.isBot) {
-    const thinkMs = room.mode === 'solo' ? 750 + Math.random() * 600 : 850 + Math.random() * 700;
+    const baseMs = room.mode === 'solo' ? 750 + Math.random() * 600 : 850 + Math.random() * 700;
+    // Vòng chưng máy đi chậm hơn để thấy rõ từng người chưng
+    const thinkMs = (room.game.phase === 'chung' ? 1700 : baseMs) + introMs;
     room.botTimer = setTimeout(() => {
       if (!rooms.has(room.code) || !room.game || room.game.phase === 'ended') return;
       const move = chooseBotAction(room.game, room.gamePlayers, active);
@@ -264,7 +274,7 @@ function scheduleNextTurn(room) {
       if (move) {
         handleMove(room, active.id, move.actionType, move.cardId);
       }
-    }, turnSeconds * 1000 + 300);
+    }, turnSeconds * 1000 + 300 + introMs);
   }
 }
 
@@ -318,7 +328,7 @@ function handleMove(room, playerId, actionType, cardId) {
         emitRoomState(room, outcome.events);
         broadcastRoomList();
       } else {
-        scheduleNextTurn(room);
+        scheduleNextTurn(room, 4200);
         emitRoomState(room, outcome.events);
       }
     } else if (res.nextStep.type === 'start_showdown') {

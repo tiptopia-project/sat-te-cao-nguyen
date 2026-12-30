@@ -2092,3 +2092,62 @@ select:focus,
 @media (max-width: 480px) {
   .held-spot .held-back .pcard.mini b, .held-spot .held-back .pcard.mini i { font-size: 12px; letter-spacing: -1px; }
 }
+
+/* Chọn style bài */
+.deck-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.deck-preview { display: flex; gap: 8px; justify-content: center; width: 100%; padding-top: 10px; }
+
+/* Lá trên bàn: to theo màn hình như bên tiến lên */
+:root { --tw: clamp(46px, min(12vw, 9vh), 96px); }
+.seat-plays { min-height: calc(var(--tw) * 1.44); }
+.seat-play, .held-stack:not(.mine) { width: var(--tw); height: calc(var(--tw) * 1.44); }
+.seat-play .pcard, .held-stack:not(.mine) .pcard { width: var(--tw); height: calc(var(--tw) * 1.44); border-radius: 7px; }
+.rp-cards-strip .pcard.table { width: 46px; height: 66px; border-radius: 5px; }
+.seat-plays .seat-play + .seat-play { margin-left: calc(var(--tw) * -0.45); }
+
+/* Xổ bài cuối ván: hai lá gom một chỗ rồi tách ra */
+.showdown { position: relative; display: flex; justify-content: center; gap: 4px; }
+.showdown .pcard { width: var(--tw); height: calc(var(--tw) * 1.44); border-radius: 7px; }
+.sd-chung { z-index: 1; animation: sdLeft 0.6s ease-out var(--delay) both; }
+.sd-last { animation: sdRight 0.6s ease-out var(--delay) both; }
+@keyframes sdLeft { from { transform: translateX(calc(50% + 2px)); } }
+@keyframes sdRight { from { transform: translateX(calc(-50% - 2px)); } }
+.showdown.is-winner .pcard { box-shadow: 0 0 0 3px var(--gold), 0 0 18px rgba(241, 188, 99, 0.65); }
+.sd-tag { position: absolute; top: -8px; z-index: 2; padding: 1px 8px; border-radius: 999px; background: var(--gold); color: #2a1a08; font-size: 11px; font-weight: 800; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .sd-chung, .sd-last { animation: none; } }
+
+/* Ván bài tối giản: ẩn thanh trên, tiện ích, số lá, lá cần bắt, dòng nhắc */
+#viewGame .game-hud, #viewGame .badge-cards, #viewGame #centerSuitBanner, #viewGame #turnPromptText,
+body:has(#viewGame.active) .top-utility { display: none; }
+/* Bàn cao hết phần trống để các chỗ ngồi giãn xa nhau */
+#viewGame .table-stage { padding: 14px 16px; }
+#viewGame .felt-table { height: 100%; max-height: 760px; }
+/* Sảnh - Úp - Bắt cùng một hàng */
+#viewGame .action-status-bar { flex-wrap: nowrap; }
+#viewGame #btnLeaveGame { height: 40px; white-space: nowrap; }
+
+/* Nhãn chưng in ngay trên lá bài */
+.sd-card { position: relative; }
+.showdown .sd-card .sd-tag { top: auto; bottom: 3px; left: 50%; transform: translateX(-50%); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); padding: 1px 6px; font-size: 10px; }
+/* Nút Úp Bài nền đỏ */
+#btnFoldCard.btn-action.fold { background: linear-gradient(180deg, #e0493c, #a8231b); border-color: #ff8a7a; color: #fff; }
+#btnFoldCard.btn-action.fold:disabled { opacity: 0.5; }
+
+/* Đếm ngược trước vòng chưng */
+.countdown { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; color: var(--gold-bright); text-shadow: 0 4px 18px rgba(0, 0, 0, 0.9); }
+.countdown span { font-size: 30px; font-weight: 800; }
+.countdown b { font-size: 96px; line-height: 1; animation: countPop 0.5s ease-out; }
+@keyframes countPop { from { scale: 1.7; opacity: 0; } }
+/* Giữ chiều cao khay bài khi đã ẩn bài để bàn không nhảy */
+#viewGame #myHandContainer { min-height: 132px; }
+/* Tổng kết gọn */
+#resultModal .result-card { max-width: 420px; }
+#resultModal .result-player-row { padding: 8px 12px; }
+
+/* Cơn gió quét ngang từ trái sang phải */
+.wind-layer { position: fixed; inset: 0; z-index: 60; pointer-events: none; overflow: hidden; }
+.wind-layer i { position: absolute; left: -45%; width: 40%; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, rgba(225, 245, 238, 0.85)); animation: gust 0.9s ease-in both; }
+@keyframes gust { to { left: 110%; } }
+.countdown { inset: auto; translate: -50% -50%; white-space: nowrap; }
+/* Không hiển thị ai giữ tồn */
+#viewGame .badge-ton, #viewGame .seat.is-leader .seat-avatar::after { display: none; }

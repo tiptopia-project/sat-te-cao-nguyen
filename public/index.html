@@ -25,6 +25,10 @@
     <button id="btnToggleSound" class="util-btn" title="Bật/tắt âm thanh">
       <span class="util-icon" id="soundIcon">🔊</span>
     </button>
+    <button id="btnOpenDeck" class="util-btn" title="Chọn style bài">
+      <span class="util-icon">🎴</span>
+      <span class="util-label">Bài</span>
+    </button>
     <button id="btnOpenRules" class="util-btn" title="Luật chơi Sắt Tê">
       <span class="util-icon">?</span>
       <span class="util-label">Luật</span>
@@ -219,7 +223,6 @@
     <!-- Top HUD bar -->
     <header class="game-hud">
       <div class="hud-left">
-        <button id="btnLeaveGame" class="hud-btn" title="Rời bàn">← Sảnh</button>
         <div class="hud-room-pill">
           <span id="hudModeBadge">Bàn</span>
           <strong id="hudRoomCode">-----</strong>
@@ -266,10 +269,11 @@
     <!-- Bottom player control dock -->
     <div class="player-dock" id="playerDock">
       <div class="action-status-bar">
+        <button id="btnLeaveGame" class="hud-btn" title="Rời bàn">← Sảnh</button>
         <span id="turnPromptText" class="turn-prompt">Đang chia bài...</span>
         <div id="actionButtons" class="action-buttons hidden">
-          <button id="btnPlayCard" class="btn-action play" disabled>Đánh Bài</button>
           <button id="btnFoldCard" class="btn-action fold" disabled>Úp Bài</button>
+          <button id="btnPlayCard" class="btn-action play" disabled>Đánh Bài</button>
         </div>
       </div>
       <div id="myHandContainer" class="my-hand-container"></div>
@@ -362,6 +366,16 @@
 
   <!-- Toast notification -->
   <div id="globalToast" class="global-toast hidden"></div>
+
+  <div id="deckModal" class="modal-overlay hidden">
+    <div class="modal-card rules-card wood-panel">
+      <div class="modal-header">
+        <h2>Chọn style bài</h2>
+        <button id="btnCloseDeck" class="icon-close" aria-label="Đóng">✕</button>
+      </div>
+      <div id="deckList" class="deck-list"></div>
+    </div>
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/sound.js"></script>
