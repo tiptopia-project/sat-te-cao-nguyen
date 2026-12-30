@@ -237,7 +237,9 @@ function applyAction(state, players, playerId, actionType, cardId) {
       isBest: false,
       round: state.round
     });
-    addLog(state, `${player.name} úp 1 lá.`);
+    addLog(state, state.phase === 'chung'
+      ? `${player.name} chưng ${formatCard(card)}.`
+      : `${player.name} úp 1 lá.`);
     events.push({ type: 'card_fold', playerId: player.id, round: state.round });
   } else {
     return { ok: false, error: 'Hành động không hợp lệ.' };
@@ -291,7 +293,7 @@ function applyAction(state, players, playerId, actionType, cardId) {
   }
 
   if (state.phase === 'chung') {
-    addLog(state, `Tất cả đã úp bài vòng 5! Chuẩn bị Xổ bài vòng 6...`);
+    addLog(state, `Tất cả đã chưng bài vòng 5! Chuẩn bị Xổ bài vòng 6...`);
     events.push({ type: 'chung_complete' });
     return {
       ok: true,
@@ -358,7 +360,7 @@ function evaluateAfterRound4(state, players, lastWinnerIndex) {
   state.leadSuit = null;
   state.highestPlay = null;
   for (const p of alive) p.lastAction = null;
-  addLog(state, `Vòng 5 (Chưng): ${players[lastWinnerIndex].name} chưng 1 lá ngửa, người còn lại úp 1 lá!`);
+  addLog(state, `Vòng 5 (Chưng): ${players[lastWinnerIndex].name} chưng trước, mỗi người chưng ngửa 1 lá!`);
   events.push({ type: 'phase_chung', leaderId: players[lastWinnerIndex].id });
   return { finished: false, events };
 }
@@ -597,7 +599,15 @@ function serializeForViewer(state, players, viewerId) {
       cardCount: p.hand.length,
       hand: (isSelf || revealAll) ? p.hand : undefined,
       wonTricks: p.wonTricks,
+      playedHistory: p.playedHistory.map((h) => ({
+        round: h.round,
+        faceDown: h.faceDown,
+        card: h.faceDown && !isSelf && !revealAll ? null : h.card
+      })),
       foldedCount: p.foldedCards.length,
+      chungShow: state.chungLeaderId === p.id
+        ? state.chungCard
+        : p.foldedCards.find((f) => f.round === 5)?.card || null,
       foldedCards: (isSelf || revealAll) ? p.foldedCards : undefined,
       lastAction: p.lastAction
         ? {

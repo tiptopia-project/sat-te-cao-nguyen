@@ -490,27 +490,33 @@
       ],
       4: [
         { x: 50, y: 94 },
-        { x: 93, y: 50 },
+        { x: 93, y: 43 },
         { x: 50, y: 6 },
-        { x: 7, y: 50 }
+        { x: 7, y: 43 }
       ],
       5: [
         { x: 50, y: 94 },
-        { x: 93, y: 58 },
+        { x: 93, y: 50 },
         { x: 74, y: 9 },
         { x: 26, y: 9 },
-        { x: 7, y: 58 }
+        { x: 7, y: 50 }
       ],
       6: [
         { x: 50, y: 94 },
-        { x: 93, y: 62 },
+        { x: 93, y: 52 },
         { x: 86, y: 18 },
         { x: 50, y: 5 },
         { x: 14, y: 18 },
-        { x: 7, y: 62 }
+        { x: 7, y: 52 }
       ]
     };
-    return layouts[count] || layouts[4];
+    const list = layouts[count] || layouts[4];
+    const wide = window.innerWidth >= 900;
+    // Màn rộng: ghế dưới hai bên hạ thấp hơn; màn hẹp: nâng lên để chừa chỗ cho ghế của mình
+    return list.map((p) => {
+      if (p.y < 30 || p.y > 80) return p;
+      return { x: p.x, y: wide ? p.y + (count === 6 ? 9 : 5) : p.y + (count === 6 ? 6 : count === 4 ? -3 : 0) };
+    });
   }
 
   function renderGameRoom(room) {
@@ -538,7 +544,7 @@
       $('centerSuitLabel').innerHTML = `Cần bắt cao hơn:`;
       $('centerTargetCard').innerHTML = `<span class="${cls}">${g.highestPlay.card.label}${m.symbol}</span>`;
       suitBanner.classList.remove('hidden');
-    } else if (g.chungCard && (g.phase === 'chung' || g.revealedShowdown?.length)) {
+    } else if (g.chungCard && g.chungLeaderId === room.myPlayerId) {
       const m = window.CardUI.SUIT_META[g.chungCard.suit];
       const cls = g.chungCard.suit === 'hearts' || g.chungCard.suit === 'diamonds' ? 'suit-red' : 'suit-black';
       $('centerSuitLabel').innerHTML = `Lá Chưng:`;
@@ -575,7 +581,7 @@
       if (state.lastResultIdShown !== resultKey) {
         state.lastResultIdShown = resultKey;
         // Slight delay on showdown/tung so player appreciates the cards first
-        const delay = g.result.type === 'instant_win' ? 650 : 1050;
+        const delay = g.revealedShowdown?.length ? 3200 : g.result.type === 'instant_win' ? 650 : 1050;
         setTimeout(() => {
           if (state.room?.game?.phase === 'ended' && state.lastResultIdShown === resultKey) {
             renderResultModal(state.room);
@@ -587,40 +593,68 @@
     }
   }
 
-  // Lá bài mỗi người vừa ra, hiển thị ngay dưới tên
-  function renderSeatPlay(room, playerId) {
+  // Toàn bộ lá mỗi người đã đánh/úp trong ván, theo thứ tự vòng (trái -> phải)
+  function renderSeatPlays(room, player) {
     const g = room.game;
-    let card;
-    let label = '';
-    const classes = ['seat-play'];
+    // Lá chưng (và lá cuối) vẫn là bài trên tay, không nằm trong dãy bài đã đánh
+    const played = (player.playedHistory || []).filter(
+      (h) => h.round < 5
+    );
+    const items = played.map((h) => {
+      const classes = ['seat-play'];
 
-    if (g.revealedShowdown?.length) {
-      const r = g.revealedShowdown.find((x) => x.playerId === playerId);
-      if (!r) return `<div class="seat-play"></div>`;
-      card = r.card;
-      if (r.isWinner) classes.push('is-best');
-      else if (r.isLeader) classes.push('is-chung');
-      label = r.isWinner ? '★ Thắng' : r.isLeader ? 'Chưng' : '';
-    } else {
-      const tp = (g.tablePlays || []).find((x) => x.playerId === playerId);
-      if (!tp) return `<div class="seat-play"></div>`;
-      card = tp.card;
-      if (tp.isBest) classes.push('is-best');
-      if (tp.isChung) classes.push('is-chung');
-      if (tp.faceDown) classes.push('is-folded');
-      label = tp.isChung ? 'Chưng' : tp.faceDown ? 'Úp' : '';
-    }
+      let beaten = false;
+      if (!h.faceDown && h.round <= 4) {
+        const keptTon = player.wonTricks.some((t) => t.round === h.round);
+        const tp = (g.tablePlays || []).find((x) => x.playerId === player.id);
+        const isTop = h.round === g.round && g.phase === 'playing' && tp?.isBest;
+        if (isTop) classes.push('is-best');
+        beaten = !keptTon && !isTop;
+      }
+      if (h.faceDown) classes.push('is-folded');
 
-    // Chỉ chạy hiệu ứng rơi bài một lần cho mỗi lá
-    const key = `${room.code}_${room.roundCount}_${g.round}_${playerId}`;
-    if (!state.shownPlays.has(key)) {
-      state.shownPlays.add(key);
-      classes.push('fresh');
-    }
+      // Chỉ chạy hiệu ứng rơi bài một lần cho mỗi lá
+      const key = `${room.code}_${room.roundCount}_${h.round}_${player.id}`;
+      if (!state.shownPlays.has(key)) {
+        state.shownPlays.add(key);
+        classes.push('fresh');
+      }
 
-    const face = card ? window.CardUI.renderCardFace(card, 'sm') : window.CardUI.renderCardBack('sm');
-    const tag = label ? `<span class="play-owner-tag">${label}</span>` : '';
-    return `<div class="${classes.join(' ')}">${face}${tag}</div>`;
+      const face = h.card && !beaten && !h.faceDown ? window.CardUI.renderCardMini(h.card) : window.CardUI.renderCardBack('sm');
+      const note = h.faceDown ? ' (úp)' : beaten ? ' (bị bắt)' : '';
+      return `<div class="${classes.join(' ')}" title="Vòng ${h.round}${note}">${face}</div>`;
+    });
+
+    return `<div class="seat-plays">${items.join('')}</div>`;
+  }
+
+  // Kéo lá chưng chỉ chạy một lần dù giao diện vẽ lại nhiều lần
+  function revealDelay(room) {
+    const key = `${room.code}_${room.roundCount}`;
+    if (state.reveal?.key !== key) state.reveal = { key, at: Date.now() };
+    return `${(500 - (Date.now() - state.reveal.at)) / 1000}s`;
+  }
+
+  // Bài trên tay đối thủ: lá chưng ngửa che lá cuối, khi xổ thì kéo xuống
+  function renderSeatHeld(room, playerId, side) {
+    const g = room.game;
+    const front = g.players.find((x) => x.id === playerId)?.chungShow;
+    if (!front) return '';
+
+    const shown = (g.revealedShowdown || []).find((x) => x.playerId === playerId);
+    const last = shown?.card ? window.CardUI.renderCardMini(shown.card) : window.CardUI.renderCardBack('sm');
+    const win = shown?.isWinner ? (shown.isLeader ? ' is-winner hold' : ' is-winner') : '';
+    const text = shown?.isWinner ? '★ Thắng' : g.chungLeaderId === playerId ? 'Chưng ♛' : 'Chưng';
+    const pull = shown ? ` pull" style="--delay:${revealDelay(room)}` : '';
+
+    return `
+      <div class="held-spot ${side}">
+        <div class="held-stack${win}${pull}">
+          <div class="held-back">${last}</div>
+          <div class="held-front">${window.CardUI.renderCardMini(front)}</div>
+          <span class="play-owner-tag">${text}</span>
+        </div>
+      </div>`;
   }
 
   function renderSeats(room) {
@@ -643,18 +677,15 @@
 
       const classes = ['seat'];
       if (isSelf) classes.push('is-self');
+      // Ghế hai bên neo vào mép để dãy bài không tràn màn hình
+      if (pos.x < 20) classes.push('at-left');
+      if (pos.x > 80) classes.push('at-right');
       // Neo ghế sát mép trên/dưới để lá bài không tràn khỏi bàn
       if (pos.y < 30) classes.push('at-top');
       if (pos.y > 80) classes.push('at-bottom');
       if (isTurn) classes.push('is-turn');
       if (isLeader) classes.push('is-leader');
       if (p.eliminated) classes.push('eliminated');
-
-      // Mini card backs for opponents
-      let miniHand = '';
-      if (!isSelf && !p.eliminated && p.cardCount > 0 && g.phase !== 'ended') {
-        miniHand = `<div class="seat-mini-hand">${'<span class="mini-back"></span>'.repeat(p.cardCount)}</div>`;
-      }
 
       const badges = [];
       if (p.eliminated) {
@@ -678,13 +709,13 @@
               <span>${escapeHtml(p.avatar)}</span>
             </div>
             <div class="seat-info">
-              <span class="seat-name">${escapeHtml(p.name)}${isSelf ? ' (Bạn)' : ''}</span>
+              <span class="seat-name">${isSelf ? 'Bạn' : escapeHtml(p.name)}</span>
               <span class="seat-coins">${formatCoins(member.coins)} Xu</span>
             </div>
           </div>
-          ${renderSeatPlay(room, p.id)}
+          ${renderSeatPlays(room, p)}
+          ${isSelf ? '' : renderSeatHeld(room, p.id, pos.x === 50 ? 'to-down' : `${pos.x > 50 ? 'to-left' : 'to-right'}${pos.y < 30 ? ' low' : ''}`)}
           <div class="seat-badges">${badges.join('')}</div>
-          ${miniHand}
         </div>
       `);
     }
@@ -750,10 +781,10 @@
           btnPlay.classList.remove('hidden');
           btnFold.classList.add('hidden');
         } else {
-          promptEl.textContent = 'Vòng 5 (Chưng): Chọn 1 lá ÚP kín (giữ lá còn lại để Xổ vòng 6)!';
+          promptEl.textContent = 'Vòng 5 (Chưng): Chọn 1 lá để chưng ngửa, giữ lá còn lại để Xổ!';
           btnPlay.classList.add('hidden');
           btnFold.classList.remove('hidden');
-          btnFold.textContent = 'Úp Bài';
+          btnFold.textContent = 'Chưng Bài';
         }
       } else {
         btnPlay.classList.remove('hidden');
@@ -779,6 +810,19 @@
     // Render hand
     const handEl = $('myHandContainer');
     const hand = me?.hand || [];
+    if (me?.chungShow && hand.length) {
+      // Đã chưng: lá chưng vẫn cầm trên tay, đè lên lá cuối
+      const shown = (g.revealedShowdown || []).find((x) => x.playerId === room.myPlayerId);
+      const pull = shown ? ` pull" style="--delay:${revealDelay(room)}` : '';
+      const win = shown?.isWinner ? (shown.isLeader ? ' is-winner hold' : ' is-winner') : '';
+      handEl.innerHTML = `
+        <div class="held-stack mine${win}${pull}" title="Lá chưng">
+          <div class="held-back">${window.CardUI.renderCardFace(hand[0])}</div>
+          <div class="held-front">${window.CardUI.renderCardFace(me.chungShow)}</div>
+        </div>`;
+      return;
+    }
+
     handEl.innerHTML = hand
       .map((card) => {
         const isSelected = state.selectedCardId === card.id;
@@ -844,13 +888,13 @@
         const sign = d.delta >= 0 ? '+' : '';
         const deltaCls = d.delta >= 0 ? 'pos' : 'neg';
         const foldedHtml = (p.foldedCards || [])
-          .map((f) => window.CardUI.renderCardFace(f.card, 'xs'))
+          .map((f) => window.CardUI.renderCardMini(f.card))
           .join('');
         const remHtml = (p.remainingCards || [])
-          .map((c) => window.CardUI.renderCardFace(c, 'xs'))
+          .map((c) => window.CardUI.renderCardMini(c))
           .join('');
         const tonHtml = (p.wonTricks || [])
-          .map((c) => window.CardUI.renderCardFace(c, 'xs'))
+          .map((c) => window.CardUI.renderCardMini(c))
           .join('');
 
         return `

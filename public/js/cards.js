@@ -94,6 +94,12 @@
     `;
   }
 
+  function renderCardMini(card) {
+    if (!card) return renderCardBack('mini');
+    const meta = SUIT_META[card.suit] || SUIT_META.spades;
+    return `<div class="pcard mini" style="color:${meta.color}" aria-label="${card.label} ${meta.name}"><b>${card.label}</b><i>${meta.symbol}</i></div>`;
+  }
+
   function formatCardShort(card) {
     if (!card) return '';
     const s = SUIT_META[card.suit];
@@ -104,6 +110,7 @@
     SUIT_META,
     renderCardFace,
     renderCardBack,
+    renderCardMini,
     formatCardShort
   };
 })();

@@ -66,12 +66,9 @@ function canBeat(candidate, currentBest) {
   return candidate.suit === currentBest.suit && candidate.rank > currentBest.rank;
 }
 
+// Xếp nhỏ -> lớn theo số; cùng số thì Bích < Chuồn < Rô < Cơ
 function sortHand(hand) {
-  return hand.slice().sort((a, b) => {
-    const sp = suitPower(a.suit) - suitPower(b.suit);
-    if (sp !== 0) return sp;
-    return a.rank - b.rank;
-  });
+  return hand.slice().sort(compareCardsFull);
 }
 
 function formatCard(card) {
