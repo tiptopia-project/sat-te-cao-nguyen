@@ -2108,13 +2108,21 @@ select:focus,
 /* Xổ bài cuối ván: hai lá gom một chỗ rồi tách ra */
 .showdown { position: relative; display: flex; justify-content: center; gap: 4px; }
 .showdown .pcard { width: var(--tw); height: calc(var(--tw) * 1.44); border-radius: 7px; }
-.sd-chung { z-index: 1; animation: sdLeft 0.6s ease-out var(--delay) both; }
-.sd-last { animation: sdRight 0.6s ease-out var(--delay) both; }
-@keyframes sdLeft { from { transform: translateX(calc(50% + 2px)); } }
-@keyframes sdRight { from { transform: translateX(calc(-50% - 2px)); } }
-.showdown.is-winner .pcard { box-shadow: 0 0 0 3px var(--gold), 0 0 18px rgba(241, 188, 99, 0.65); }
+.sd-card { z-index: 1; }
+/* Lá cuối giấu sau lá chưng, chỉ ló ra một mép */
+.sd-last { position: relative; width: var(--tw); height: calc(var(--tw) * 1.44); transform: translateX(calc(12px - 100% - 4px)); }
+.sd-back, .sd-face { position: absolute; inset: 0; }
+.showdown.is-open .sd-last { animation: sdPull 0.6s ease-out var(--delay) forwards; }
+.showdown.is-open .sd-back { animation: sdHide 0.01s linear var(--delay) forwards; }
+.showdown.is-open .sd-face { animation: sdShow 0.01s linear var(--delay) backwards; }
+@keyframes sdPull { to { transform: none; } }
+@keyframes sdHide { to { visibility: hidden; } }
+@keyframes sdShow { from { visibility: hidden; } to { visibility: hidden; } }
+.showdown .sd-card.is-leader-card .pcard { box-shadow: 0 0 0 3px #ff6a4d, 0 0 14px rgba(255, 106, 77, 0.6); }
+.showdown.is-winner.held .sd-card .pcard,
+.showdown.is-winner.snatched .sd-face .pcard { box-shadow: 0 0 0 3px var(--gold), 0 0 18px rgba(241, 188, 99, 0.85); }
 .sd-tag { position: absolute; top: -8px; z-index: 2; padding: 1px 8px; border-radius: 999px; background: var(--gold); color: #2a1a08; font-size: 11px; font-weight: 800; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .sd-chung, .sd-last { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .showdown.is-open .sd-last { animation: none; transform: none; } .showdown.is-open .sd-back { display: none; } .showdown.is-open .sd-face { animation: none; } }
 
 /* Ván bài tối giản: ẩn thanh trên, tiện ích, số lá, lá cần bắt, dòng nhắc */
 #viewGame .game-hud, #viewGame .badge-cards, #viewGame #centerSuitBanner, #viewGame #turnPromptText,
@@ -2151,3 +2159,85 @@ body:has(#viewGame.active) .top-utility { display: none; }
 .countdown { inset: auto; translate: -50% -50%; white-space: nowrap; }
 /* Không hiển thị ai giữ tồn */
 #viewGame .badge-ton, #viewGame .seat.is-leader .seat-avatar::after { display: none; }
+
+/* Làm nổi bật người đang tới lượt: viền vàng nhấp nháy + nhãn */
+.seat.is-turn .seat-card {
+  position: relative;
+  border-color: #ffd75e;
+  background: linear-gradient(180deg, #5a3d0c, #2e1f06);
+  transform: scale(1.1);
+  animation: turnGlow 0.9s ease-in-out infinite alternate;
+}
+.seat.is-turn .seat-name { color: #ffe9a8; }
+.seat.is-turn .seat-card::after {
+  content: "▶ Đang đánh";
+  position: absolute;
+  left: 50%;
+  top: -12px;
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #ffd75e;
+  color: #2a1a08;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.seat.is-turn.is-self .seat-card::after { content: "▶ Lượt bạn"; }
+/* Hạ ghế sát mép trên xuống để nhãn ở viền trên không bị cắt */
+.seat.at-top { top: 16px; }
+@keyframes turnGlow {
+  from { box-shadow: 0 0 0 2px #ffd75e, 0 0 8px rgba(255, 215, 94, 0.5); }
+  to { box-shadow: 0 0 0 4px #ffd75e, 0 0 26px 8px rgba(255, 215, 94, 0.85); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat.is-turn .seat-card { animation: none; box-shadow: 0 0 0 3px #ffd75e; }
+}
+
+/* Bảng kết quả chỉ hiện ai thắng/thua bao nhiêu tiền */
+#resultModal .result-confetti, #resultModal .result-badge,
+#resultModal .result-title, #resultModal .result-subtitle { display: none; }
+/* Tổng kết giữa bàn, nền trong suốt */
+#resultModal { background: transparent; backdrop-filter: none; pointer-events: none; }
+#resultModal .result-card {
+  position: fixed; transform: translate(-50%, -50%); animation: none;
+  width: max-content; max-width: 92vw; padding: 8px;
+  background: transparent; border: 0; box-shadow: none; backdrop-filter: none;
+  text-shadow: 0 2px 6px #000, 0 0 10px #000;
+}
+#resultModal .result-players-list { margin-bottom: 10px; }
+#resultModal .result-line { display: flex; justify-content: space-between; gap: 18px; font-size: 16px; font-weight: 800; line-height: 1.7; }
+#resultModal .result-line.win, .hand-outcome.win { color: #ffd75e; }
+#resultModal .result-line.lose, .hand-outcome.lose { color: #9aa3a3; }
+#resultModal .result-actions, #resultModal .result-wait-host { pointer-events: auto; }
+/* Thắng / thua ngay chỗ bài trên tay */
+.hand-outcome { width: 100%; align-self: center; display: flex; justify-content: center; }
+.hand-outcome svg { width: min(300px, 90vw); height: auto; overflow: visible; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.7)); animation: obPop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.ob-text { font-size: 40px; font-weight: 900; letter-spacing: 4px; paint-order: stroke; stroke: #1b0d05; stroke-width: 5px; stroke-linejoin: round; }
+.ob-plate, .ob-emblem, .ob-tail { stroke-width: 2.5; stroke-linejoin: round; }
+.ob-inner { fill: none; stroke-width: 1; stroke-dasharray: 4 3; }
+.win .ob-plate, .win .ob-tail, .win .ob-inner { stroke: #ffd75e; }
+.win .ob-tail { fill: #6b1d13; }
+.win .ob-emblem { fill: #ffd75e; stroke: #9a6a10; }
+.win .ob-star { fill: #fff1a8; animation: obTwinkle 0.9s ease-in-out infinite alternate; }
+.lose .ob-plate, .lose .ob-tail, .lose .ob-inner { stroke: #8d9797; }
+.lose .ob-tail { fill: #262d2d; }
+.lose .ob-emblem { fill: #7d8787; stroke: #c3cbcb; }
+.ob-rain { stroke: #9fb4bd; stroke-width: 3; stroke-linecap: round; }
+@keyframes obPop { from { opacity: 0; transform: scale(0.5); } }
+@keyframes obTwinkle { to { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .hand-outcome svg, .win .ob-star { animation: none; } }
+/* Chia bài */
+.deal-card { position: fixed; z-index: 65; pointer-events: none; width: 48px; height: 70px; }
+.deal-card .pcard { width: 48px; height: 70px; }
+.hand-card-wrap.dealt { animation: dealIn 0.18s ease-out backwards; }
+@keyframes dealIn { from { opacity: 0; transform: translateY(-16px) scale(0.85); } }
+/* Màn hẹp: tên trên, tiền dưới để không đè bài hai bên */
+@media (max-width: 480px) {
+  #resultModal .result-line { flex-direction: column; align-items: center; gap: 0; font-size: 13px; line-height: 1.25; margin-bottom: 5px; }
+  #resultModal .result-line span { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+/* Ván Mới xanh lá, Về Sảnh đỏ */
+#btnResultNext { background: linear-gradient(180deg, #3fbf63, #1f7a3a); border-color: #86e5a1; color: #fff; }
+#btnResultLeave { background: linear-gradient(180deg, #e0493c, #a8231b); border-color: #ff8a7a; color: #fff; }

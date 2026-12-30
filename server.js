@@ -235,7 +235,7 @@ function startNewHand(room) {
     return { ok: true };
   }
 
-  scheduleNextTurn(room);
+  scheduleNextTurn(room, 1900); // chờ hiệu ứng chia bài
   emitRoomState(room, events);
   broadcastRoomList();
   return { ok: true };
@@ -257,9 +257,9 @@ function scheduleNextTurn(room, introMs = 0) { // introMs: chờ hiệu ứng ph
   room.game.turnDeadline = Date.now() + turnSeconds * 1000 + introMs;
 
   if (active.isBot) {
-    const baseMs = room.mode === 'solo' ? 750 + Math.random() * 600 : 850 + Math.random() * 700;
-    // Vòng chưng máy đi chậm hơn để thấy rõ từng người chưng
-    const thinkMs = (room.game.phase === 'chung' ? 1700 : baseMs) + introMs;
+    // Máy suy nghĩ 1,3 - 2,3 giây
+    const baseMs = 1300 + Math.random() * 1000;
+    const thinkMs = baseMs + introMs;
     room.botTimer = setTimeout(() => {
       if (!rooms.has(room.code) || !room.game || room.game.phase === 'ended') return;
       const move = chooseBotAction(room.game, room.gamePlayers, active);

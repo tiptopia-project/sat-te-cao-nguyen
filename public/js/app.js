@@ -22,6 +22,15 @@
     shownPlays: new Set()
   };
 
+  // Thời gian hiệu ứng đánh bài (ms): tăng lên nếu muốn chậm hơn
+  const FLIGHT_MS = 1800;
+  // Xổ bài: nghỉ trước lá đầu và khoảng cách giữa hai người (ms)
+  const REVEAL_START_MS = 500;
+  const REVEAL_STEP_MS = 1000;
+  // Chia bài đầu ván (ms)
+  const DEAL_MS = 1800;
+  const DEAL_FLY_MS = 350;
+
   // DOM helpers
   const $ = (id) => document.getElementById(id);
 
@@ -52,6 +61,10 @@
       $('joinCodeInput').value = inviteCode.toUpperCase().slice(0, 6);
       showToast(`Đã điền mã bàn mời: ${inviteCode.toUpperCase()}. Bấm "Vào Bàn"!`);
     }
+
+    window.addEventListener('resize', () => {
+      if (!$('resultModal').classList.contains('hidden')) placeResult();
+    });
 
     // Smooth turn countdown ring ticker
     state.turnTickTimer = setInterval(updateTurnRings, 200);
@@ -617,7 +630,7 @@
         state.lastResultIdShown = resultKey;
         // Slight delay on showdown/tung so player appreciates the cards first
         // chờ thêm nếu còn đang đếm ngược
-        const delay = g.revealedShowdown?.length ? (state.sweep?.done ? 3200 : 7200) : g.result.type === 'instant_win' ? 650 : 1050;
+        const delay = g.revealedShowdown?.length ? revealTotal(room) + (state.sweep?.done ? 1800 : 5800) : g.result.type === 'instant_win' ? DEAL_MS + 800 : 1050;
         setTimeout(() => {
           if (state.room?.game?.phase === 'ended' && state.lastResultIdShown === resultKey) {
             renderResultModal(state.room);
@@ -660,10 +673,43 @@
   }
 
   // Kéo lá chưng chỉ chạy một lần dù giao diện vẽ lại nhiều lần
-  function revealDelay(room) {
+  function revealDelay(room, playerId) {
+    const at = startReveal(room);
+    const turn = Math.max(0, revealOrder(room).indexOf(playerId));
+    return `${(REVEAL_START_MS + turn * REVEAL_STEP_MS - (Date.now() - at)) / 1000}s`;
+  }
+
+  // Thứ tự xổ theo vòng đánh, bắt đầu từ người đi đầu vòng chưng
+  function revealOrder(room) {
+    const g = room.game;
+    const n = g.players.length;
+    const first = g.players.find((p) => p.id === g.chungLeaderId)?.seatIndex || 0;
+    const turn = (x) => (x.seatIndex - first + n) % n;
+    return [...(g.revealedShowdown || [])].sort((a, b) => turn(a) - turn(b)).map((x) => x.playerId);
+  }
+
+  // Thời điểm lá cuối cùng lật xong
+  function revealTotal(room) {
+    return REVEAL_START_MS + Math.max(0, revealOrder(room).length - 1) * REVEAL_STEP_MS + 600;
+  }
+
+  // Ghi giờ bắt đầu xổ; xổ xong thì vẽ lại để hiện người thắng
+  function startReveal(room) {
     const key = `${room.code}_${room.roundCount}`;
-    if (state.reveal?.key !== key) state.reveal = { key, at: Date.now() };
-    return `${(500 - (Date.now() - state.reveal.at)) / 1000}s`;
+    if (state.reveal?.key !== key) {
+      state.reveal = { key, at: Date.now() };
+      setTimeout(() => {
+        if (state.reveal?.key === key && state.room?.game?.phase === 'ended') renderGameRoom(state.room);
+      }, revealTotal(room) + 30);
+    }
+    return state.reveal.at;
+  }
+
+  // Còn đang xổ thì chưa được lộ người thắng và tiền thắng thua
+  function revealing(room) {
+    const g = room.game;
+    if (g.phase !== 'ended' || !g.revealedShowdown?.length) return false;
+    return Date.now() - startReveal(room) < revealTotal(room);
   }
 
   // Bài trên tay đối thủ: lá chưng ngửa che lá cuối, khi xổ thì kéo xuống
@@ -676,7 +722,7 @@
     const last = shown?.card ? window.CardUI.renderCardMini(shown.card) : window.CardUI.renderCardBack('sm');
     const win = shown?.isWinner ? (shown.isLeader ? ' is-winner hold' : ' is-winner') : '';
     const text = shown?.isWinner ? '★ Thắng' : g.chungLeaderId === playerId ? 'Chưng ♛' : 'Chưng';
-    const pull = shown ? ` pull" style="--delay:${revealDelay(room)}` : '';
+    const pull = shown ? ` pull" style="--delay:${revealDelay(room, playerId)}` : '';
 
     return `
       <div class="held-spot ${side}">
@@ -704,7 +750,9 @@
     const key = `${room.code}_${room.roundCount}`;
     if (state.sweep?.key !== key) {
       state.sweep = { key, done: false };
-      countdown(key, 3);
+      // Đợi lá đang bay đáp xuống rồi mới đếm ngược, tránh đè lên nhau
+      const landing = Math.max(0, ...[...state.flights.values()].map((at) => at + FLIGHT_MS - Date.now()));
+      setTimeout(() => countdown(key, 3), landing);
     }
     return state.sweep.done;
   }
@@ -760,41 +808,155 @@
     const g = room.game;
     if (p.eliminated || !p.chungShow) return '<div class="seat-plays"></div>';
     const s = showdownOf(room, p.id);
-    // Chưa xổ thì chỉ bày lá chưng, lá cuối vẫn ở trên tay
-    const tag = s?.winner ? '★ Thắng' : g.chungLeaderId === p.id ? 'Chưng ♛' : 'Chưng';
+    // Lá chưng nằm lệch trái sẵn, lá cuối (úp) giấu phía sau; xổ chỉ việc kéo lá cuối ra
+    const winner = s?.winner && !revealing(room);
+    const leader = g.chungLeaderId === p.id;
+    const classes = ['showdown'];
+    if (s) classes.push('is-open');
+    // Viền vàng đúng lá ăn: người chưng giữ được thì là lá chưng, cướp chưng thì là lá cuối
+    if (winner) classes.push('is-winner', leader ? 'held' : 'snatched');
     return `
-      <div class="showdown${s?.winner ? ' is-winner' : ''}"${s ? ` style="--delay:${revealDelay(room)}"` : ''}>
-        <div class="sd-card${s ? ' sd-chung' : ''}" data-fly="${room.code}_${room.roundCount}_chung_${p.id}">${window.CardUI.renderCardMini(p.chungShow)}<span class="sd-tag">${tag}</span></div>
-        ${s ? `<div class="sd-last">${window.CardUI.renderCardMini(s.last)}</div>` : ''}
+      <div class="${classes.join(' ')}"${s ? ` style="--delay:${revealDelay(room, p.id)}"` : ''}>
+        <div class="sd-card${leader ? ' is-leader-card' : ''}" data-fly="${room.code}_${room.roundCount}_chung_${p.id}">${window.CardUI.renderCardMini(p.chungShow)}</div>
+        <div class="sd-last">
+          <div class="sd-back">${window.CardUI.renderCardBack('table')}</div>
+          ${s ? `<div class="sd-face">${window.CardUI.renderCardMini(s.last)}</div>` : ''}
+        </div>
       </div>`;
   }
 
-  // Bàn vẽ lại liên tục nên nhớ giờ bắt đầu để hiệu ứng chạy tiếp, không chạy lại từ đầu
+  const dealing = () => Boolean(state.deal) && Date.now() - state.deal.at < DEAL_MS;
+
+  // Thời gian giữa hai lá khi chia lần lượt từng người
+  const dealGap = (players) => (DEAL_MS - DEAL_FLY_MS - 100) / (6 * players);
+
+  // Bài úp bay từ giữa bàn về từng người; bài của mình hiện dần trên tay
+  function dealCards(room) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const g = room.game;
+    const table = $('seatsContainer').getBoundingClientRect();
+    const n = g.players.length;
+    const mine = Math.max(0, g.players.findIndex((p) => p.id === room.myPlayerId));
+    const cx = table.left + table.width / 2 - 24;
+    const cy = table.top + table.height / 2 - 35;
+    for (let i = 0; i < 6 * n; i++) {
+      const offset = i % n;
+      const player = g.players[(mine + offset) % n];
+      const target = offset === 0
+        ? $('myHandContainer')
+        : document.querySelector(`.seat[data-player-id="${player.id}"] .seat-card`);
+      if (!target) continue;
+      const r = target.getBoundingClientRect();
+      const ghost = document.createElement('div');
+      ghost.className = 'deal-card';
+      ghost.style.left = `${cx}px`;
+      ghost.style.top = `${cy}px`;
+      ghost.innerHTML = window.CardUI.renderCardBack('xs');
+      document.body.appendChild(ghost);
+      const x = r.left + r.width / 2 - 24 - cx;
+      const y = r.top + r.height / 2 - 35 - cy;
+      const delay = i * dealGap(n);
+      ghost.animate([
+        { transform: 'none', opacity: 1 },
+        { transform: `translate(${x}px, ${y}px) rotate(360deg)`, opacity: 0.9 }
+      ], { duration: DEAL_FLY_MS, delay, easing: 'ease-out', fill: 'both' });
+      setTimeout(() => ghost.remove(), delay + DEAL_FLY_MS);
+      if (i % n === 0) setTimeout(() => window.SoundFX.click(), delay);
+    }
+    // Chia xong thì vẽ lại để mở nút đánh bài
+    setTimeout(() => {
+      if (state.room?.game) renderGameRoom(state.room);
+    }, DEAL_MS + 30);
+  }
+
+  // Huy hiệu thắng / thua vẽ bằng SVG
+  function outcomeBanner(won) {
+    const star = (x, y, size) =>
+      `<path class="ob-star" transform="translate(${x} ${y}) scale(${size})" d="M0-10 2.5-2.5 10 0 2.5 2.5 0 10-2.5 2.5-10 0-2.5-2.5Z"/>`;
+    // Thắng: vương miện và sao lấp lánh. Thua: mây mưa.
+    const top = won
+      ? `<path class="ob-emblem" d="M128 32 123 7 139 18 150 2 161 18 177 7 172 32Z"/>
+         <circle class="ob-emblem" cx="123" cy="6" r="3.5"/><circle class="ob-emblem" cx="150" cy="3" r="3.5"/><circle class="ob-emblem" cx="177" cy="6" r="3.5"/>`
+      : `<path class="ob-emblem" d="M133 24a10 10 0 0 1 2-20 15 15 0 0 1 28-1 11 11 0 0 1 3 21Z"/>
+         <path class="ob-rain" d="M139 27l-3 7M151 27l-3 7M163 27l-3 7"/>`;
+    const stars = won ? star(32, 22, 1) + star(266, 16, 0.8) + star(62, 8, 0.5) + star(238, 34, 0.5) : '';
+    const fill = won ? ['#8a2a1c', '#4a120c'] : ['#3c4444', '#1d2323'];
+    return `
+      <div class="hand-outcome ${won ? 'win' : 'lose'}">
+        <svg viewBox="0 0 300 112" role="img" aria-label="${won ? 'Thắng' : 'Thua'}">
+          <defs>
+            <linearGradient id="obFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="${fill[0]}"/><stop offset="1" stop-color="${fill[1]}"/>
+            </linearGradient>
+            <linearGradient id="obText" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="${won ? '#fff6c2' : '#dde3e3'}"/><stop offset="1" stop-color="${won ? '#f2a921' : '#848e8e'}"/>
+            </linearGradient>
+          </defs>
+          <path class="ob-tail" d="M58 52H10l16 22-16 22h48ZM242 52h48l-16 22 16 22h-48Z"/>
+          <rect class="ob-plate" x="44" y="38" width="212" height="68" rx="14" fill="url(#obFill)"/>
+          <rect class="ob-inner" x="51" y="45" width="198" height="54" rx="9"/>
+          <text class="ob-text" x="152" y="87" text-anchor="middle" fill="url(#obText)">${won ? 'THẮNG' : 'THUA'}</text>
+          ${top}${stars}
+        </svg>
+      </div>`;
+  }
+
+  // Tổng kết nằm giữa bàn
+  function placeResult() {
+    const table = $('seatsContainer').getBoundingClientRect();
+    const card = $('resultModal').querySelector('.result-card');
+    card.style.left = `${table.left + table.width / 2}px`;
+    card.style.top = `${table.top + table.height / 2}px`;
+  }
+
+  // Lá vừa đánh hiện to giữa bàn rồi thu nhỏ dần, bay về chỗ người đánh.
+  // Cho bay trên một bản sao ngoài ghế: bàn vẽ lại giữa chừng cũng không làm đứt hiệu ứng.
   function flyCards(container) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const table = container.getBoundingClientRect();
-    const cx = table.left + table.width / 2;
-    const cy = table.top + table.height / 2;
-    const duration = 1000;
     container.querySelectorAll('[data-fly]').forEach((el) => {
+      // Lá úp hiện thẳng tại chỗ người đánh, không bay
+      // Lá chưng cũng vậy
+      if (el.classList.contains('is-folded') || el.classList.contains('sd-card')) return;
       const key = el.dataset.fly;
-      if (!state.flights.has(key)) state.flights.set(key, Date.now());
-      const elapsed = Date.now() - state.flights.get(key);
-      if (elapsed >= duration) return;
-      const seat = el.closest('.seat');
-      const r = el.getBoundingClientRect();
-      const from = seat.querySelector('.seat-card').getBoundingClientRect();
-      const move = (x, y) => `translate(${x - r.left - r.width / 2}px, ${y - r.top - r.height / 2}px)`;
-      const middle = `${move(cx, cy)} scale(1.35)`;
-      seat.style.zIndex = 40;
-      const anim = el.animate([
-        { transform: `${move(from.left + from.width / 2, from.top + from.height / 2)} scale(0.4) rotate(-25deg)` },
-        { transform: middle, offset: 0.4 },
-        { transform: middle, offset: 0.65 },
-        { transform: 'none' }
-      ], { duration, easing: 'ease-in-out' });
-      anim.currentTime = elapsed;
+      if (!state.flights.has(key)) {
+        state.flights.set(key, Date.now());
+        launchCard(el, key, table);
+      }
+      // Giấu lá thật cho tới khi bản sao bay về đến nơi
+      if (Date.now() - state.flights.get(key) < FLIGHT_MS) el.style.visibility = 'hidden';
     });
+  }
+
+  function launchCard(el, key, table) {
+    const card = el.querySelector('.pcard');
+    const r = card.getBoundingClientRect();
+    if (!r.width) return;
+
+    const ghost = card.cloneNode(true);
+    ghost.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;z-index:65;pointer-events:none;transition:none`;
+    document.body.appendChild(ghost);
+
+    // Cỡ lá khi ở giữa bàn: khoảng 45% chiều cao bàn, tối đa 300px
+    const bigHeight = Math.min(table.height * 0.45, window.innerWidth * 0.75, 300);
+    const scale = Math.max(2, bigHeight / r.height);
+    const dx = table.left + table.width / 2 - (r.left + r.width / 2);
+    const dy = table.top + table.height / 2 - (r.top + r.height / 2);
+    const middle = `translate(${dx}px, ${dy}px)`;
+
+    const anim = ghost.animate([
+      { transform: `${middle} scale(${scale * 0.6})`, opacity: 0, easing: 'ease-out' },
+      { transform: `${middle} scale(${scale})`, opacity: 1, offset: 0.12 },
+      { transform: `${middle} scale(${scale})`, opacity: 1, offset: 0.4, easing: 'ease-in-out' },
+      { transform: 'none', opacity: 1 }
+    ], { duration: FLIGHT_MS, fill: 'forwards' });
+
+    anim.onfinish = () => {
+      ghost.remove();
+      document.querySelectorAll(`[data-fly="${CSS.escape(key)}"]`).forEach((real) => {
+        real.style.visibility = '';
+      });
+    };
   }
 
   function renderSeats(room) {
@@ -851,7 +1013,7 @@
             </div>
             <div class="seat-info">
               <span class="seat-name">${isSelf ? 'Bạn' : escapeHtml(p.name)}</span>
-              <span class="seat-coins">${formatCoins(member.coins)} Xu</span>
+              <span class="seat-coins">${formatCoins(member.coins - (revealing(room) ? g.result?.deltas?.[p.id]?.delta || 0 : 0))} Xu</span>
             </div>
           </div>
           ${swept ? renderChungSpot(room, p, isSelf) : renderSeatPlays(room, p)}
@@ -880,7 +1042,7 @@
 
   function renderMyHandAndControls(room) {
     // Đang đếm ngược thì chưa cho chưng
-    const counting = room.game.phase === 'chung' && !state.sweep?.done;
+    const counting = dealing() || (room.game.phase === 'chung' && !state.sweep?.done);
     $('actionButtons').style.visibility = counting ? 'hidden' : '';
     $('myHandContainer').style.pointerEvents = counting ? 'none' : '';
     const g = room.game;
@@ -956,6 +1118,11 @@
     // Render hand
     const handEl = $('myHandContainer');
     const hand = me?.hand || [];
+    if (g.phase === 'ended' && state.outcomeKey === `${room.code}_${room.roundCount}`) {
+      const won = g.result?.winnerId === room.myPlayerId;
+      handEl.innerHTML = outcomeBanner(won);
+      return;
+    }
     if (showdownOf(room, room.myPlayerId)) {
       handEl.innerHTML = ''; // bài đã đưa về chỗ ngồi để xổ
       return;
@@ -965,7 +1132,7 @@
       return;
     }
     handEl.innerHTML = hand
-      .map((card) => {
+      .map((card, index) => {
         const isSelected = state.selectedCardId === card.id;
         const canBeatThis = isMyTurn && !valid.mustLead && g.phase === 'playing' && valid.canPlay.includes(card.id);
         const onlyFold = isMyTurn && g.phase === 'playing' && !valid.mustLead && !valid.canPlay.includes(card.id);
@@ -977,7 +1144,13 @@
         if (!isMyTurn) cls.push('not-my-turn');
 
         const tag = canBeatThis ? `<span class="card-tag-pill beat">Bắt được</span>` : '';
-        return `<div class="${cls.join(' ')}" data-card-id="${card.id}">${tag}${window.CardUI.renderCardFace(card)}</div>`;
+        let style = '';
+        if (dealing()) {
+          const arrive = index * g.players.length * dealGap(g.players.length) + DEAL_FLY_MS;
+          cls.push('dealt');
+          style = ` style="animation-delay:${arrive - (Date.now() - state.deal.at)}ms"`;
+        }
+        return `<div${style} class="${cls.join(' ')}" data-card-id="${card.id}">${tag}${window.CardUI.renderCardFace(card)}</div>`;
       })
       .join('');
 
@@ -986,16 +1159,6 @@
         if (!isMyTurn) return;
         const cardId = wrap.dataset.cardId;
         window.SoundFX.click();
-
-        // Click lần 2 lên cùng lá -> tự đánh/úp nhanh cho sướng tay!
-        if (state.selectedCardId === cardId) {
-          if (valid.canPlay.includes(cardId)) {
-            submitSelectedAction('play');
-          } else if (valid.canFold.includes(cardId)) {
-            submitSelectedAction('fold');
-          }
-          return;
-        }
 
         state.selectedCardId = cardId;
         renderMyHandAndControls(room);
@@ -1012,34 +1175,14 @@
     if (iWon) window.SoundFX.win();
     else window.SoundFX.lose();
 
-    const badgeMap = {
-      instant_win: 'TỚI TRẮNG ×12',
-      tung_win: 'THẮNG TÙNG ×8',
-      snatch_win: 'CƯỚP CHƯNG',
-      hold_win: 'GIỮ CHƯNG'
-    };
-    $('resultTypeBadge').textContent = badgeMap[res.type] || 'KẾT QUẢ';
-    $('resultTitle').textContent = res.title;
-    $('resultSubtitle').textContent = res.subtitle;
-
-    const listEl = $('resultPlayersList');
-    listEl.innerHTML = res.playersReveal
+    $('resultPlayersList').innerHTML = res.playersReveal
       .map((p) => {
-        const d = res.deltas[p.id] || { delta: 0, reason: '' };
-        const sign = d.delta >= 0 ? '+' : '';
-        const deltaCls = d.delta >= 0 ? 'pos' : 'neg';
+        const delta = res.deltas[p.id]?.delta || 0;
         return `
-          <div class="result-player-row ${p.isWinner ? 'winner' : ''}">
-            <div class="rp-avatar">${escapeHtml(p.avatar)}</div>
-            <div class="rp-main">
-              <div class="rp-name-row">
-                <span>${p.isWinner ? '🏆 ' : ''}${escapeHtml(p.name)}</span>
-                <span class="rp-reason">· ${escapeHtml(d.reason || '')}</span>
-              </div>
-            </div>
-            <div class="rp-delta ${deltaCls}">${sign}${formatCoins(d.delta)} Xu</div>
-          </div>
-        `;
+          <div class="result-line ${delta > 0 ? 'win' : 'lose'}">
+            <span>${escapeHtml(p.name)}</span>
+            <b>${delta > 0 ? '+' : ''}${formatCoins(delta)} Xu</b>
+          </div>`;
       })
       .join('');
 
@@ -1048,6 +1191,9 @@
     $('resultWaitHost').classList.toggle('hidden', isHost);
 
     $('resultModal').classList.remove('hidden');
+    placeResult();
+    state.outcomeKey = `${room.code}_${room.roundCount}`;
+    renderMyHandAndControls(room);
   }
 
   function showCenterToast(msg, duration = 1400) {
@@ -1109,6 +1255,10 @@
       } else {
         showView('viewGame');
         renderGameRoom(room);
+        if (state.deal?.pending) {
+          state.deal.pending = false;
+          dealCards(room);
+        }
       }
 
     });
@@ -1150,6 +1300,8 @@
       if (ev.type === 'hand_started') {
         state.selectedCardId = null;
         state.lastResultIdShown = null;
+        state.outcomeKey = null;
+        state.deal = { at: Date.now(), pending: true };
         window.SoundFX.deal();
       } else if (ev.type === 'card_play') {
         if (ev.isBeat) window.SoundFX.beatCard();
@@ -1164,8 +1316,11 @@
         window.SoundFX.tungOut();
         showCenterToast(`${ev.name} GỤC TÙNG!`, 1450);
       } else if (ev.type === 'showdown_reveal') {
-        window.SoundFX.chung();
-        showCenterToast(ev.snatched ? 'CƯỚP CHƯNG THÀNH CÔNG!' : 'GIỮ CHƯNG THÀNH CÔNG!', 1600);
+        // Mỗi người lật bài kêu một tiếng, xong hết mới báo kết quả
+        const count = revealOrder(state.room).length;
+        for (let i = 0; i < count; i++) {
+          setTimeout(() => window.SoundFX.chung(), REVEAL_START_MS + i * REVEAL_STEP_MS);
+        }
       }
     }
   }
