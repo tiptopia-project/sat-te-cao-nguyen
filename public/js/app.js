@@ -17,7 +17,8 @@
     turnTickTimer: null,
     lastTurnNotifyKey: null,
     lastToastTimer: null,
-    lastResultIdShown: null
+    lastResultIdShown: null,
+    shownPlays: new Set()
   };
 
   // DOM helpers
@@ -429,9 +430,9 @@
 
     $('btnResultNext').addEventListener('click', () => {
       window.SoundFX.click();
-      $('resultModal').classList.add('hidden');
       socket.emit('game:start', {}, (res) => {
-        if (!res?.ok && res?.error) showToast(res.error);
+        if (res?.ok) $('resultModal').classList.add('hidden');
+        else if (res?.error) showToast(res.error);
       });
     });
   }
@@ -537,7 +538,7 @@
       $('centerSuitLabel').innerHTML = `Cần bắt cao hơn:`;
       $('centerTargetCard').innerHTML = `<span class="${cls}">${g.highestPlay.card.label}${m.symbol}</span>`;
       suitBanner.classList.remove('hidden');
-    } else if (g.phase === 'chung' && g.chungCard) {
+    } else if (g.chungCard && (g.phase === 'chung' || g.revealedShowdown?.length)) {
       const m = window.CardUI.SUIT_META[g.chungCard.suit];
       const cls = g.chungCard.suit === 'hearts' || g.chungCard.suit === 'diamonds' ? 'suit-red' : 'suit-black';
       $('centerSuitLabel').innerHTML = `Lá Chưng:`;
@@ -546,9 +547,6 @@
     } else {
       suitBanner.classList.add('hidden');
     }
-
-    // Center table cards
-    renderTableCards(room);
 
     // Seats rotated so viewer is at bottom index 0
     renderSeats(room);
@@ -565,6 +563,11 @@
 
     // Chat
     renderChatLists(room.chat || []);
+
+    // Quyền chủ bàn có thể đổi khi đang mở bảng kết quả
+    const amHost = room.hostId === room.myPlayerId;
+    $('btnResultNext').classList.toggle('hidden', !amHost);
+    $('resultWaitHost').classList.toggle('hidden', amHost);
 
     // Result modal
     if (g.phase === 'ended' && g.result) {
@@ -584,52 +587,40 @@
     }
   }
 
-  function renderTableCards(room) {
+  // Lá bài mỗi người vừa ra, hiển thị ngay dưới tên
+  function renderSeatPlay(room, playerId) {
     const g = room.game;
-    const area = $('tableCardsArea');
-    const nameById = Object.fromEntries(g.players.map((p) => [p.id, p.name]));
+    let card;
+    let label = '';
+    const classes = ['seat-play'];
 
-    if (g.phase === 'showdown' || (g.phase === 'ended' && g.revealedShowdown?.length > 0)) {
-      area.innerHTML = g.revealedShowdown
-        .map((r) => {
-          const bestCls = r.isWinner ? 'is-best' : r.isLeader ? 'is-chung' : '';
-          const tagCls = r.isWinner ? 'best' : '';
-          const role = r.isWinner ? `★ ${r.name}` : r.isLeader ? `Chưng: ${r.name}` : r.name;
-          return `
-            <div class="table-play-slot ${bestCls}">
-              ${window.CardUI.renderCardFace(r.card, 'sm')}
-              <span class="play-owner-tag ${tagCls}">${escapeHtml(role)}</span>
-            </div>
-          `;
-        })
-        .join('');
-      return;
+    if (g.revealedShowdown?.length) {
+      const r = g.revealedShowdown.find((x) => x.playerId === playerId);
+      if (!r) return `<div class="seat-play"></div>`;
+      card = r.card;
+      if (r.isWinner) classes.push('is-best');
+      else if (r.isLeader) classes.push('is-chung');
+      label = r.isWinner ? '★ Thắng' : r.isLeader ? 'Chưng' : '';
+    } else {
+      const tp = (g.tablePlays || []).find((x) => x.playerId === playerId);
+      if (!tp) return `<div class="seat-play"></div>`;
+      card = tp.card;
+      if (tp.isBest) classes.push('is-best');
+      if (tp.isChung) classes.push('is-chung');
+      if (tp.faceDown) classes.push('is-folded');
+      label = tp.isChung ? 'Chưng' : tp.faceDown ? 'Úp' : '';
     }
 
-    if (!g.tablePlays || g.tablePlays.length === 0) {
-      area.innerHTML = '';
-      return;
+    // Chỉ chạy hiệu ứng rơi bài một lần cho mỗi lá
+    const key = `${room.code}_${room.roundCount}_${g.round}_${playerId}`;
+    if (!state.shownPlays.has(key)) {
+      state.shownPlays.add(key);
+      classes.push('fresh');
     }
 
-    area.innerHTML = g.tablePlays
-      .map((tp) => {
-        const classes = [];
-        if (tp.isBest) classes.push('is-best');
-        if (tp.isChung) classes.push('is-chung');
-        const owner = nameById[tp.playerId] || '';
-        const cardHtml =
-          tp.faceDown && !tp.card
-            ? window.CardUI.renderCardBack('sm')
-            : window.CardUI.renderCardFace(tp.card, 'sm');
-        const label = tp.isChung ? `Chưng: ${owner}` : tp.faceDown ? `${owner} (úp)` : owner;
-        return `
-          <div class="table-play-slot ${classes.join(' ')}">
-            ${cardHtml}
-            <span class="play-owner-tag ${tp.isBest ? 'best' : ''}">${escapeHtml(label)}</span>
-          </div>
-        `;
-      })
-      .join('');
+    const face = card ? window.CardUI.renderCardFace(card, 'sm') : window.CardUI.renderCardBack('sm');
+    const tag = label ? `<span class="play-owner-tag">${label}</span>` : '';
+    return `<div class="${classes.join(' ')}">${face}${tag}</div>`;
   }
 
   function renderSeats(room) {
@@ -652,6 +643,9 @@
 
       const classes = ['seat'];
       if (isSelf) classes.push('is-self');
+      // Neo ghế sát mép trên/dưới để lá bài không tràn khỏi bàn
+      if (pos.y < 30) classes.push('at-top');
+      if (pos.y > 80) classes.push('at-bottom');
       if (isTurn) classes.push('is-turn');
       if (isLeader) classes.push('is-leader');
       if (p.eliminated) classes.push('eliminated');
@@ -677,7 +671,7 @@
         : '';
 
       html.push(`
-        <div class="${classes.join(' ')}" data-player-id="${p.id}" style="left:${pos.x}%; top:${pos.y}%;">
+        <div class="${classes.join(' ')}" data-player-id="${p.id}" style="left:${pos.x}%; --y:${pos.y}%;">
           <div class="seat-card">
             <div class="seat-avatar">
               ${ringSvg}
@@ -688,6 +682,7 @@
               <span class="seat-coins">${formatCoins(member.coins)} Xu</span>
             </div>
           </div>
+          ${renderSeatPlay(room, p.id)}
           <div class="seat-badges">${badges.join('')}</div>
           ${miniHand}
         </div>
@@ -752,6 +747,7 @@
         if (valid.mustLead) {
           promptEl.textContent = 'Vòng 5 (Chưng): Chọn 1 lá để CHƯNG ngửa!';
           btnPlay.textContent = 'Chưng Bài';
+          btnPlay.classList.remove('hidden');
           btnFold.classList.add('hidden');
         } else {
           promptEl.textContent = 'Vòng 5 (Chưng): Chọn 1 lá ÚP kín (giữ lá còn lại để Xổ vòng 6)!';
@@ -937,6 +933,7 @@
       }
 
       if (room.status === 'waiting') {
+        $('resultModal').classList.add('hidden');
         showView('viewWaiting');
         renderWaitingRoom(room);
       } else {
@@ -961,6 +958,19 @@
       if (msg.playerId) {
         spawnEmoteBubble(msg.playerId, msg.text);
       }
+    });
+
+    // Socket tự nối lại với id mới -> phải xin vào lại bàn
+    socket.on('connect', () => {
+      if (!state.room?.myToken) return;
+      socket.emit('room:join', { code: state.room.code, token: state.room.myToken }, (res) => {
+        if (res?.ok) return;
+        state.room = null;
+        state.selectedCardId = null;
+        $('resultModal').classList.add('hidden');
+        showView('viewLobby');
+        showToast('Bàn chơi không còn nữa.');
+      });
     });
 
     socket.on('disconnect', () => {

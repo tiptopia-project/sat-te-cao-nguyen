@@ -1033,52 +1033,48 @@ select:focus,
 .suit-banner .suit-red { color: #ff7e6c; }
 .suit-banner .suit-black { color: #eef3f1; }
 
-.table-cards-area {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  min-height: 112px;
-}
-
-.table-play-slot {
+.seat-play {
   position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
+  justify-content: center;
+  width: 60px;
+  height: 86px;
+}
+
+.seat-play.fresh {
   animation: cardDropIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes cardDropIn {
-  from { opacity: 0; transform: translateY(16px) scale(0.82) rotate(-4deg); }
+  from { opacity: 0; transform: translateY(-14px) scale(0.82) rotate(-4deg); }
   to { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
 }
 
-.table-play-slot.is-best .pcard {
+.seat-play.is-best .pcard {
   box-shadow: 0 0 0 3px var(--gold), 0 0 22px rgba(241, 188, 99, 0.65), 0 8px 18px rgba(0,0,0,0.45);
-  transform: translateY(-4px) scale(1.04);
 }
 
-.table-play-slot.is-chung .pcard {
+.seat-play.is-chung .pcard {
   box-shadow: 0 0 0 3px #ff8569, 0 0 24px rgba(255, 114, 82, 0.72), 0 8px 18px rgba(0,0,0,0.45);
 }
 
+.seat-play.is-folded .pcard {
+  filter: brightness(0.75);
+}
+
 .play-owner-tag {
+  position: absolute;
+  bottom: 3px;
   font-size: 10px;
   font-weight: 700;
   color: #f6ede0;
-  background: rgba(11, 23, 22, 0.76);
+  background: rgba(11, 23, 22, 0.88);
   padding: 2px 7px;
   border-radius: 999px;
-  max-width: 84px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.play-owner-tag.best {
+.seat-play.is-best .play-owner-tag {
   background: linear-gradient(180deg, #f1bc63, #d18d2e);
   color: #251506;
 }
@@ -1114,6 +1110,7 @@ select:focus,
 
 .seat {
   position: absolute;
+  top: var(--y);
   transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
@@ -1127,6 +1124,22 @@ select:focus,
 .seat.is-self {
   /* self badge đặt gọn sát mép dưới bàn, bài cầm ở dock */
   min-width: 120px;
+}
+
+.seat.at-top {
+  top: 4px;
+  transform: translateX(-50%);
+}
+
+.seat.at-bottom {
+  top: auto;
+  bottom: 2px;
+  transform: translateX(-50%);
+}
+
+.seat.at-top .emote-bubble {
+  bottom: auto;
+  top: 100%;
 }
 
 .seat.eliminated {
@@ -1899,4 +1912,12 @@ select:focus,
   .hand-card-wrap {
     margin-left: -12px;
   }
+}
+
+/* Màn hình hẹp hoặc thấp: thu nhỏ lá bài dưới tên */
+@media (max-width: 780px), (max-height: 760px) {
+  .seat-play { width: 42px; height: 60px; }
+  .seat-play .pcard { width: 42px; height: 60px; border-radius: 5px; }
+  .seat-play .play-owner-tag { font-size: 9px; padding: 1px 5px; }
+  .seat-mini-hand { display: none; }
 }

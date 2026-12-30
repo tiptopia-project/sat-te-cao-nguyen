@@ -154,6 +154,7 @@ function serializeRoomFor(room, viewerPlayerId) {
     isPublic: room.isPublic,
     roundCount: room.roundCount,
     myPlayerId: viewerPlayerId,
+    myToken: room.members.find((m) => m.id === viewerPlayerId)?.token,
     members: room.members.map((m) => ({
       id: m.id,
       name: m.name,
@@ -354,7 +355,8 @@ function leaveRoom(socket, voluntary = true) {
     member.socketId = null;
     // Cho phép reconnect trong 45s; nếu quá 45s hoặc voluntary thì đổi thành bot
     emitRoomState(room, []);
-    setTimeout(() => {
+    clearTimeout(member.dropTimer);
+    member.dropTimer = setTimeout(() => {
       if (!rooms.has(room.code)) return;
       const stillThere = room.members.find((m) => m.id === member.id);
       if (stillThere && !stillThere.connected) {
@@ -368,6 +370,7 @@ function leaveRoom(socket, voluntary = true) {
           }
         }
         checkCleanupOrHostTransfer(room);
+        if (!rooms.has(room.code)) return;
         if (room.game && room.game.phase !== 'ended') {
           const curIdx = room.game.turnOrder[room.game.turnCursor];
           if (room.gamePlayers && room.gamePlayers[curIdx]?.id === stillThere.id) {
@@ -409,6 +412,12 @@ function leaveRoom(socket, voluntary = true) {
   room.members.splice(memberIdx, 1);
   checkCleanupOrHostTransfer(room);
   if (rooms.has(room.code)) {
+    // Hết ván mà chỉ còn 1 người thì quay về phòng chờ để mời thêm / thêm máy
+    if (room.status === 'ended' && room.members.length < 2) {
+      room.status = 'waiting';
+      room.game = null;
+      room.gamePlayers = null;
+    }
     emitRoomState(room, []);
   }
   broadcastRoomList();
@@ -429,6 +438,12 @@ function checkCleanupOrHostTransfer(room) {
 
 // ======================== SOCKET EVENTS ========================
 io.on('connection', (socket) => {
+  // Client gửi payload null sẽ làm sập server nếu không chuẩn hóa
+  socket.use((packet, next) => {
+    if (packet[1] === null) packet[1] = {};
+    next();
+  });
+
   // Gửi danh sách bàn mở ngay khi kết nối
   const publicRooms = [];
   for (const room of rooms.values()) {
@@ -447,6 +462,7 @@ io.on('connection', (socket) => {
 
     const host = {
       id: generateId('p'),
+      token: crypto.randomBytes(16).toString('hex'),
       socketId: socket.id,
       name: sanitizeName(payload.name),
       avatar: sanitizeAvatar(payload.avatar),
@@ -501,6 +517,7 @@ io.on('connection', (socket) => {
 
     const host = {
       id: generateId('p'),
+      token: crypto.randomBytes(16).toString('hex'),
       socketId: socket.id,
       name: sanitizeName(payload.name),
       avatar: sanitizeAvatar(payload.avatar),
@@ -550,15 +567,24 @@ io.on('connection', (socket) => {
       return;
     }
 
-    // Cho phép reconnect nếu đúng playerId
-    if (payload.playerId) {
-      const existing = room.members.find((m) => m.id === payload.playerId && !m.connected);
+    // Kết nối lại bằng token bí mật (playerId ai trong bàn cũng thấy nên không dùng để xác thực)
+    if (payload.token) {
+      const existing = room.members.find((m) => m.token === payload.token);
       if (existing) {
+        if (existing.socketId && existing.socketId !== socket.id) socketMeta.delete(existing.socketId);
+        clearTimeout(existing.dropTimer);
+        const wasBot = existing.isBot;
         existing.socketId = socket.id;
         existing.connected = true;
         existing.isBot = false;
         socket.join(code);
         socketMeta.set(socket.id, { roomCode: code, playerId: existing.id });
+        const gp = room.gamePlayers?.find((p) => p.id === existing.id);
+        if (gp) {
+          gp.isBot = false;
+          const curIdx = room.game.turnOrder[room.game.turnCursor];
+          if (wasBot && !room.stepLock && room.gamePlayers[curIdx] === gp) scheduleNextTurn(room);
+        }
         emitRoomState(room, []);
         if (typeof cb === 'function') cb({ ok: true, code, reconnected: true });
         return;
@@ -581,6 +607,7 @@ io.on('connection', (socket) => {
     leaveRoom(socket, true);
     const member = {
       id: generateId('p'),
+      token: crypto.randomBytes(16).toString('hex'),
       socketId: socket.id,
       name: sanitizeName(payload.name),
       avatar: sanitizeAvatar(payload.avatar),
