@@ -22,6 +22,7 @@ function toStyles(cfg) {
         name: String(d.name),
         // Lá 2–10: nền riêng của bộ, hoặc mượn mẫu có sẵn
         numberStyle: ['own', 'classic', 'moonlit'].includes(d.numberStyle) ? d.numberStyle : hasNum ? 'own' : 'classic',
+        darkBg: d.darkBg === true,
         cards
       };
     });

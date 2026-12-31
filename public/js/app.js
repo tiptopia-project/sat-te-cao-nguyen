@@ -23,7 +23,7 @@
   };
 
   // Thời gian hiệu ứng đánh bài (ms): tăng lên nếu muốn chậm hơn
-  const FLIGHT_MS = 1800;
+  const FLIGHT_MS = 1200;
   // Xổ bài: nghỉ trước lá đầu và khoảng cách giữa hai người (ms)
   const REVEAL_START_MS = 500;
   const REVEAL_STEP_MS = 1000;
@@ -720,7 +720,7 @@
 
     const shown = (g.revealedShowdown || []).find((x) => x.playerId === playerId);
     const last = shown?.card ? window.CardUI.renderCardMini(shown.card) : window.CardUI.renderCardBack('sm');
-    const win = shown?.isWinner ? (shown.isLeader ? ' is-winner hold' : ' is-winner') : '';
+    const win = shown?.isWinner ? ' is-winner' : '';
     const text = shown?.isWinner ? '★ Thắng' : g.chungLeaderId === playerId ? 'Chưng ♛' : 'Chưng';
     const pull = shown ? ` pull" style="--delay:${revealDelay(room, playerId)}` : '';
 
@@ -814,7 +814,7 @@
     const classes = ['showdown'];
     if (s) classes.push('is-open');
     // Viền vàng đúng lá ăn: người chưng giữ được thì là lá chưng, cướp chưng thì là lá cuối
-    if (winner) classes.push('is-winner', leader ? 'held' : 'snatched');
+    if (winner) classes.push('is-winner', 'snatched');
     return `
       <div class="${classes.join(' ')}"${s ? ` style="--delay:${revealDelay(room, p.id)}"` : ''}>
         <div class="sd-card${leader ? ' is-leader-card' : ''}" data-fly="${room.code}_${room.roundCount}_chung_${p.id}">${window.CardUI.renderCardMini(p.chungShow)}</div>

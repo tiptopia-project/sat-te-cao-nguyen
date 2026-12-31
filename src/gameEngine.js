@@ -237,6 +237,13 @@ function applyAction(state, players, playerId, actionType, cardId) {
       isBest: false,
       round: state.round
     });
+    // Vòng 5: lá cùng chất và lớn hơn thì giành quyền chưng đầu
+    if (state.phase === 'chung' && canBeat(card, state.chungCard)) {
+      state.chungLeaderId = player.id;
+      state.chungCard = card;
+      state.leadSuit = card.suit;
+      state.highestPlay = { playerId: player.id, seatIndex: player.seatIndex, card };
+    }
     addLog(state, state.phase === 'chung'
       ? `${player.name} chưng ${formatCard(card)}.`
       : `${player.name} úp 1 lá.`);
@@ -372,16 +379,17 @@ function executeShowdown(state, players) {
   const chungCard = state.chungCard;
   const survivors = players.filter((p) => !p.eliminated);
 
-  // So sánh lá cuối của từng người với lá chưng
+  // Vòng 6: so lá cuối của từng người với lá cuối của người chưng đầu
+  const refCard = chungLeader.hand[0];
   let bestPlayer = chungLeader;
-  let bestCard = chungCard;
+  let bestCard = refCard;
   let snatched = false;
 
   const reveals = survivors.map((p) => {
     const lastCard = p.hand[0]; // còn đúng 1 lá
     const isLeader = p.id === chungLeader.id;
     let beatsChung = false;
-    if (!isLeader && lastCard && canBeat(lastCard, chungCard)) {
+    if (!isLeader && lastCard && canBeat(lastCard, refCard)) {
       beatsChung = true;
       if (!snatched || canBeat(lastCard, bestCard)) {
         bestPlayer = p;
@@ -409,11 +417,11 @@ function executeShowdown(state, players) {
   if (snatched) {
     addLog(state, `Xổ bài vòng 6: ${bestPlayer.name} CƯỚP CHƯNG thành công bằng ${formatCard(bestCard)}!`);
   } else {
-    addLog(state, `Xổ bài vòng 6: ${bestPlayer.name} GIỮ CHƯNG chiến thắng với ${formatCard(chungCard)}!`);
+    addLog(state, `Xổ bài vòng 6: ${bestPlayer.name} GIỮ CHƯNG chiến thắng với ${formatCard(refCard)}!`);
   }
 
   // Kết toán Xu
-  finalizeNormalWin(state, players, bestPlayer, bestCard, chungLeader, chungCard, snatched);
+  finalizeNormalWin(state, players, bestPlayer, bestCard, chungLeader, refCard, snatched);
 
   return {
     winnerId: bestPlayer.id,
@@ -537,7 +545,7 @@ function finalizeNormalWin(state, players, winner, winningCard, chungLeader, chu
     title: snatched ? 'CƯỚP CHƯNG!' : 'GIỮ CHƯNG THẮNG!',
     subtitle: snatched
       ? `${winner.name} lật ${formatCard(winningCard)} cướp chưng của ${chungLeader.name} (${formatCard(chungCard)})`
-      : `${winner.name} bảo vệ thành công lá chưng ${formatCard(chungCard)}`,
+      : `${winner.name} giữ chưng thắng với lá ${formatCard(chungCard)}`,
     winnerId: winner.id,
     winnerName: winner.name,
     winnerAvatar: winner.avatar,
@@ -605,9 +613,7 @@ function serializeForViewer(state, players, viewerId) {
         card: h.faceDown && !isSelf && !revealAll ? null : h.card
       })),
       foldedCount: p.foldedCards.length,
-      chungShow: state.chungLeaderId === p.id
-        ? state.chungCard
-        : p.foldedCards.find((f) => f.round === 5)?.card || null,
+      chungShow: p.playedHistory.find((h) => h.round === 5)?.card || null,
       foldedCards: (isSelf || revealAll) ? p.foldedCards : undefined,
       lastAction: p.lastAction
         ? {

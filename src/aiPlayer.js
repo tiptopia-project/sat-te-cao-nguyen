@@ -44,51 +44,10 @@ function chooseBotAction(state, players, bot) {
 
   if (hand.length === 0) return null;
 
-  // 1. Vòng 5 (Chưng bài)
+  // 1. Vòng 5 (Chưng bài): chưng lá nhỏ, giữ lá lớn để Xổ vòng 6
   if (state.phase === 'chung') {
-    if (valid.mustLead) {
-      // Người đi đầu chọn 1 trong 2 lá để chưng ngửa
-      const [c1, c2] = hand;
-      if (!c2) return { actionType: 'play', cardId: c1.id };
-
-      if (level === 'easy') {
-        const pick = Math.random() < 0.5 ? c1 : c2;
-        return { actionType: 'play', cardId: pick.id };
-      }
-
-      const u1 = countHigherUnseen(c1, hand, state.discardedCards);
-      const u2 = countHigherUnseen(c2, hand, state.discardedCards);
-
-      // Chưng lá khó bị cướp nhất (ít lá cao hơn chưa lộ nhất)
-      if (level === 'hard') {
-        if (u1 !== u2) return { actionType: 'play', cardId: u1 < u2 ? c1.id : c2.id };
-        // Bằng nhau thì chưng lá rank cao hơn
-        return { actionType: 'play', cardId: c1.rank >= c2.rank ? c1.id : c2.id };
-      }
-
-      // Medium: ưu tiên rank cao hơn
-      const pick = c1.rank >= c2.rank ? c1 : c2;
-      return { actionType: 'play', cardId: pick.id };
-    } else {
-      // Người úp bài vòng 5: nếu có lá bắt được lá chưng, GIỮ lá đó để Xổ vòng 6!
-      const [c1, c2] = hand;
-      if (!c2) return { actionType: 'fold', cardId: c1.id };
-
-      const chungCard = state.chungCard;
-      const b1 = canBeat(c1, chungCard);
-      const b2 = canBeat(c2, chungCard);
-
-      if (level !== 'easy') {
-        if (b1 && !b2) return { actionType: 'fold', cardId: c2.id }; // úp c2, giữ c1 cướp chưng!
-        if (b2 && !b1) return { actionType: 'fold', cardId: c1.id }; // úp c1, giữ c2 cướp chưng!
-        if (b1 && b2) {
-          // Cả 2 đều bắt được -> giữ lá lớn hơn
-          return { actionType: 'fold', cardId: c1.rank <= c2.rank ? c1.id : c2.id };
-        }
-      }
-      // Không bắt được -> úp lá lớn hơn hay nhỏ hơn không đổi kết quả, cứ úp lá nhỏ cho đẹp
-      return { actionType: 'fold', cardId: c1.rank <= c2.rank ? c1.id : c2.id };
-    }
+    const [low] = hand.slice().sort((a, b) => a.rank - b.rank);
+    return { actionType: valid.mustLead ? 'play' : 'fold', cardId: low.id };
   }
 
   // 2. Vòng 1–4

@@ -80,12 +80,15 @@
     const color = moon ? (['hearts', 'diamonds'].includes(card.suit) ? '#ff8e7a' : '#dcebfa') : meta.color;
 
     if (art.bg) {
+      // Admin tick "Nền đen": ♠♣ trắng, ♦♥ cam; ngược lại đen / đỏ. Không viền chữ.
+      const red = card.suit === 'hearts' || card.suit === 'diamonds';
+      const ink = deck.darkBg ? (red ? '#e8670c' : '#fff') : (red ? '#d8101f' : '#000');
       return `
       <div class="pcard ${sizeClass}" data-card-id="${card.id}" aria-label="${card.label} ${meta.name}">
         <svg viewBox="0 0 100 142" xmlns="http://www.w3.org/2000/svg">
           <rect width="100" height="142" fill="#fdf8ee"/>
           ${svgImage(art.bg)}
-          <g fill="${meta.color === '#c4322a' ? '#d8101f' : '#000'}" stroke="#fff" stroke-width="3" paint-order="stroke" text-anchor="middle" font-family="'Playfair Display', Georgia, serif" style="font-variant-numeric: lining-nums">
+          <g fill="${ink}" text-anchor="middle" font-family="'Playfair Display', Georgia, serif" style="font-variant-numeric: lining-nums">
             <text x="12" y="19" font-size="${isTen ? 17 : 19}" font-weight="900">${card.label}</text>
             <text x="12" y="34" font-size="16">${meta.symbol}</text>
           </g>
