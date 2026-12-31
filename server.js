@@ -748,6 +748,10 @@ io.on('connection', (socket) => {
   });
 });
 
+// Tránh 502 chập chờn khi chạy sau proxy của Render
+server.keepAliveTimeout = 120000;
+server.headersTimeout = 121000;
+
 server.listen(PORT, () => {
   console.log(`Sắt Tê Cao Nguyên đang chạy tại http://localhost:${PORT}`);
 });
