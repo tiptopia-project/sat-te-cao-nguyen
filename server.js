@@ -302,7 +302,8 @@ function handleMove(room, playerId, actionType, cardId) {
   room.game.currentPlayerIndex = -1;
   emitRoomState(room, res.events);
 
-  const pauseMs = res.nextStep.type === 'start_showdown' ? 1200 : 1450;
+  // Hết vòng 1–4: chờ lá cuối bay về chỗ (1,2s) rồi sét đánh bài úp (1,3s) mới sang vòng mới
+  const pauseMs = res.nextStep.type === 'start_showdown' ? 1200 : 2900;
   room.stepTimer = setTimeout(() => {
     room.stepLock = false;
     if (!rooms.has(room.code) || !room.game) return;

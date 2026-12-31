@@ -19,11 +19,14 @@
     lastToastTimer: null,
     lastResultIdShown: null,
     flights: new Map(),
+    zaps: new Map(),
     shownPlays: new Set()
   };
 
   // Thời gian hiệu ứng đánh bài (ms): tăng lên nếu muốn chậm hơn
   const FLIGHT_MS = 1200;
+  // Sét đánh bài úp: cộng với FLIGHT_MS phải ngắn hơn pauseMs trong server.js
+  const ZAP_MS = 1300;
   // Xổ bài: nghỉ trước lá đầu và khoảng cách giữa hai người (ms)
   const REVEAL_START_MS = 500;
   const REVEAL_STEP_MS = 1000;
@@ -651,6 +654,7 @@
     );
     const items = played.map((h) => {
       const classes = ['seat-play'];
+      const key = `${room.code}_${room.roundCount}_${h.round}_${player.id}`;
 
       let beaten = false;
       if (!h.faceDown && h.round <= 4) {
@@ -662,11 +666,19 @@
       }
       if (h.faceDown) classes.push('is-folded');
 
-      const key = `${room.code}_${room.roundCount}_${h.round}_${player.id}`;
+      // Vòng đã xong thì lá úp / bị bắt bị sét đánh rồi biến mất
+      const done = g.players.some((x) => x.wonTricks.some((t) => t.round === h.round));
+      let hide = '';
+      if (done && (h.faceDown || beaten)) {
+        const at = state.zaps.get(key);
+        if (at && Date.now() - at >= ZAP_MS) return '';
+        classes.push('is-zapped');
+        if (at) hide = ' style="visibility:hidden"';
+      }
 
       const face = h.card && !beaten && !h.faceDown ? window.CardUI.renderCardMini(h.card) : window.CardUI.renderCardBack('sm');
       const note = h.faceDown ? ' (úp)' : beaten ? ' (bị bắt)' : '';
-      return `<div class="${classes.join(' ')}" data-fly="${key}" title="Vòng ${h.round}${note}">${face}</div>`;
+      return `<div class="${classes.join(' ')}" data-fly="${key}"${hide} title="Vòng ${h.round}${note}">${face}</div>`;
     });
 
     return `<div class="seat-plays">${items.join('')}</div>`;
@@ -959,6 +971,99 @@
     };
   }
 
+  function zapCards(container) {
+    const fresh = [...container.querySelectorAll('.seat-play.is-zapped')].filter((el) => !state.zaps.has(el.dataset.fly));
+    if (!fresh.length || state.zapTimer) return;
+    // Đợi lá cuối (đánh hoặc úp) về tới chỗ người chơi rồi mới sét đánh
+    const landing = Math.max(0, ...[...state.flights.values()].map((at) => at + FLIGHT_MS - Date.now()));
+    if (!state.zapReady) {
+      state.zapTimer = setTimeout(() => {
+        state.zapTimer = null;
+        state.zapReady = true;
+        if (state.room?.game) renderGameRoom(state.room);
+        state.zapReady = false;
+      }, Math.max(500, landing + 150));
+      return;
+    }
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    fresh.forEach((el, i) => {
+      state.zaps.set(el.dataset.fly, still ? 0 : Date.now());
+      if (!still) strike(el.querySelector('.pcard'), (i % 5) * 60);
+      el.style.visibility = 'hidden';
+    });
+    setTimeout(() => {
+      if (state.room?.game) renderGameRoom(state.room);
+    }, still ? 0 : ZAP_MS + 20);
+  }
+
+  // Các mảnh vỡ của một lá (toạ độ % trên lá) và hướng văng
+  const SHARDS = [
+    ['0 0,55% 0,45% 40%,0 30%', -1, -0.8], ['55% 0,100% 0,100% 35%,45% 40%', 1, -0.9],
+    ['0 30%,45% 40%,35% 70%,0 65%', -1.2, 0.1], ['45% 40%,100% 35%,100% 68%,35% 70%', 1.2, 0],
+    ['0 65%,35% 70%,50% 100%,0 100%', -0.8, 1], ['35% 70%,100% 68%,100% 100%,50% 100%', 0.9, 1.1]
+  ];
+
+  function strike(card, delay) {
+    const r = card?.getBoundingClientRect();
+    if (!r?.width) return;
+    const layer = document.createElement('div');
+    layer.className = 'zap-layer';
+    document.body.appendChild(layer);
+
+    const whole = card.cloneNode(true);
+    whole.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;box-shadow:none`;
+    layer.appendChild(whole);
+
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const points = Array.from({ length: 7 }, (_, i) =>
+      `${i === 6 ? x : x + (i % 2 ? 14 : -14) * (0.4 + Math.random())},${(y * i) / 6}`).join(' ');
+    layer.insertAdjacentHTML('beforeend',
+      `<svg class="zap-bolt"><polyline class="glow" points="${points}"/><polyline points="${points}"/></svg><i class="zap-flash" style="left:${x}px;top:${y}px"></i>`);
+    const hit = { delay, duration: 260, fill: 'both' };
+    layer.querySelector('.zap-bolt').animate([{ opacity: 0 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 1 }, { opacity: 0 }], hit);
+    layer.querySelector('.zap-flash').animate([
+      { opacity: 0, scale: 0.2 }, { opacity: 1, scale: 1, offset: 0.4 }, { opacity: 0, scale: 1.6 }
+    ], hit);
+
+    setTimeout(() => {
+      whole.remove();
+      for (const [shape, dx, dy] of SHARDS) {
+        const shard = card.cloneNode(true);
+        shard.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;box-shadow:none;clip-path:polygon(${shape})`;
+        layer.appendChild(shard);
+        shard.animate([
+          { transform: 'none', opacity: 1, filter: 'brightness(2.4)' },
+          { transform: `translate(${dx * r.width * 0.6}px, ${dy * r.height * 0.4 + 30}px) rotate(${dx * 55}deg) scale(0.6)`, opacity: 0, filter: 'brightness(0.6)' }
+        ], { duration: 650, easing: 'ease-out', fill: 'both' });
+      }
+      window.SoundFX.foldCard();
+    }, delay + 160);
+    setTimeout(() => layer.remove(), delay + 900);
+  }
+
+  // Chữ báo vòng ở giữa bàn, mỗi vòng một lần
+  function announceRound(room) {
+    const g = room.game;
+    if (g.phase !== 'playing' && !(g.phase === 'chung' && state.sweep?.done)) return;
+    const key = `${room.code}_${room.roundCount}_${g.round}`;
+    if (state.announced === key) return;
+    state.announced = key;
+    const wait = state.deal ? Math.max(0, state.deal.at + DEAL_MS - Date.now()) : 0;
+    setTimeout(() => {
+      if (state.announced !== key || !$('viewGame').classList.contains('active')) return;
+      document.querySelector('.round-banner')?.remove();
+      const el = document.createElement('div');
+      el.className = 'round-banner';
+      el.textContent = g.phase === 'chung' ? 'Vòng 5 · Chưng' : `Vòng ${g.round}`;
+      const table = $('seatsContainer').getBoundingClientRect();
+      el.style.left = `${table.left + table.width / 2}px`;
+      el.style.top = `${table.top + table.height / 2}px`;
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 1200);
+    }, wait);
+  }
+
   function renderSeats(room) {
     const g = room.game;
     const container = $('seatsContainer');
@@ -1024,6 +1129,8 @@
     }
     container.innerHTML = html.join('');
     flyCards(container);
+    zapCards(container);
+    announceRound(room);
     updateTurnRings();
   }
 
