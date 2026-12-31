@@ -2241,3 +2241,10 @@ body:has(#viewGame.active) .top-utility { display: none; }
 /* Ván Mới xanh lá, Về Sảnh đỏ */
 #btnResultNext { background: linear-gradient(180deg, #3fbf63, #1f7a3a); border-color: #86e5a1; color: #fff; }
 #btnResultLeave { background: linear-gradient(180deg, #e0493c, #a8231b); border-color: #ff8a7a; color: #fff; }
+
+/* Phóng to lá bài trên bàn và trên tay */
+:root { --tw: clamp(56px, min(17vw, 11vh), 120px); --hw: clamp(68px, min(20vw, 15vh), 132px); }
+.my-hand-container { gap: 0; min-height: calc(var(--hw) * 1.44 + 10px); }
+.my-hand-container .hand-card-wrap { margin-left: calc(var(--hw) * -0.22); }
+.my-hand-container .hand-card-wrap:first-child { margin-left: 0; }
+.my-hand-container .hand-card-wrap .pcard { width: var(--hw); height: calc(var(--hw) * 1.44); }
